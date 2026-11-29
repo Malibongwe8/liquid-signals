@@ -282,7 +282,8 @@ def build_signal(a, params):
         sl, tp = entry + params["sl_atr"] * atr_, entry - params["tp_atr"] * atr_
     risk = abs(entry - sl)
     rr = abs(tp - entry) / risk if risk else 0.0
-    return {"direction": direction, "entry": entry, "tp": tp, "sl": sl, "rr": rr}
+    return {"direction": direction, "entry": entry, "tp": tp, "sl": sl, "rr": rr,
+            "trail_atr": params.get("trail_atr", 3.0)}
 
 
 def render_chart(a, s, path, reentry=False):
@@ -301,7 +302,8 @@ def render_chart(a, s, path, reentry=False):
 
     ax.axhline(s["entry"], color="#555555", ls="--", lw=1.1,
                label=f"entry {s['entry']:.{d}f}")
-    ax.axhline(s["tp"], color="#1a9850", lw=1.5, label=f"TP {s['tp']:.{d}f}")
+    ax.axhline(s["tp"], color="#1a9850", ls="--", lw=1.3,
+               label=f"target {s['tp']:.{d}f} (trail)")
     ax.axhline(s["sl"], color="#d73027", lw=1.5, label=f"SL {s['sl']:.{d}f}")
 
     step = max(1, n // 8)
@@ -336,12 +338,13 @@ def caption_for(a, s, params, now):
     d, unit, un = a["decimals"], a["unit"], a["unit_name"]
     tp_u = abs(s["tp"] - s["entry"]) / unit
     sl_u = abs(s["entry"] - s["sl"]) / unit
+    trail = params.get("trail_atr", 3.0)
     return (
         f"{a['label']}  {s['direction']}\n"
         f"Entry: {s['entry']:.{d}f}\n"
-        f"TP:    {s['tp']:.{d}f}  (+{tradebook.fmt_units(tp_u, d)} {un})\n"
         f"SL:    {s['sl']:.{d}f}  (-{tradebook.fmt_units(sl_u, d)} {un})\n"
-        f"R:R   1:{s['rr']:.1f}\n"
+        f"Target:{s['tp']:.{d}f}  (+{tradebook.fmt_units(tp_u, d)} {un})\n"
+        f"Exit:  trailing stop ({trail:g}xATR behind price)\n"
         f"Basis: trend {a['regime']} (SMA{params['fast']}/{params['slow']}), "
         f"ATR{params['atr_period']} {a['atr']:.{d}f}\n"
         f"Time:  {now}"
@@ -378,9 +381,11 @@ def _maybe_reentry(db, t, cfg, now, send=True):
     mult = float(r.get("sl_mult", 2.0))
     entry, tp = t["sl"], t["tp"]
     sl = entry - mult * risk if t["direction"] == "BUY" else entry + mult * risk
-    sig = {"direction": t["direction"], "entry": entry, "tp": tp, "sl": sl, "rr": 0.0}
+    sig = {"direction": t["direction"], "entry": entry, "tp": tp, "sl": sl,
+           "rr": 0.0, "trail_atr": t.get("trail_atr", 3.0)}
     a = {"feed": t.get("feed", "index"), "unit": t["unit"],
-         "unit_name": t["unit_name"], "decimals": t["decimals"]}
+         "unit_name": t["unit_name"], "decimals": t["decimals"],
+         "atr": t.get("atr")}
     new = tradebook.open_trade(db, t["key"], t["item"], t["tf"], t["symbol"],
                                t["period"], sig, a, now,
                                reentry_of=t["id"],

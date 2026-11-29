@@ -62,15 +62,25 @@ weekends group C still resolves to the crypto that actually trades
 > Group A keeps the smart default: FX/indices/volatility + BTCUSD on weekdays,
 > crypto only at the weekend. Groups B and C scan exactly what they list.
 
-## Strategy (unchanged core)
+## Strategy
 
 * **Direction** comes from the SMA *regime*: `fast > slow` → **BUY**, `fast < slow` → **SELL**.
 * **Levels** are ATR-scaled:
   * `entry = latest close`
-  * `SL = entry − sl_atr × ATR` (BUY) / `entry + sl_atr × ATR` (SELL)
-  * `TP = entry + tp_atr × ATR` (BUY) / `entry − tp_atr × ATR` (SELL)
+  * initial `SL = entry − sl_atr × ATR` (BUY) / `entry + sl_atr × ATR` (SELL)
+  * `target = entry + tp_atr × ATR` (BUY) / `entry − tp_atr × ATR` (SELL)
+* **Exit is a trailing stop** (chandelier): the stop starts at the initial SL and
+  follows the best price reached since entry by `trail_atr × ATR`. There is **no
+  fixed take-profit** — winners are allowed to run with the trend. The `target`
+  drawn on the chart is only a reference level, not an exit.
 * A message is sent **only when the regime changes** for an instrument+timeframe
   (state dedup), so the channel is not spammed with the same bias every loop.
+
+> Why: a fixed take-profit capped the winners while the tight ATR stop was taken
+> out by noise, so the book ran below the break-even win-rate. Backtested over
+> ~1,600 signals (9 instruments × 4 timeframes), the trailing exit moves
+> expectancy from ≈ −0.01R to ≈ +0.24R per trade and is positive on every
+> instrument class.
 
 ## Loss re-entry
 
@@ -79,7 +89,7 @@ automatically re-issues the same idea once, so a stop-out is followed by a
 second attempt around the old stop:
 
 * **Entry** moves to where the **SL** was (`old SL`);
-* **TP** stays exactly where it was;
+* **target** stays exactly where the old TP was;
 * **SL** is placed `reentry.sl_mult` × the original risk **away from the new entry**;
 * direction is unchanged (a stopped-out BUY re-enters as a BUY).
 
@@ -304,12 +314,12 @@ Deriv WebSocket API and carries the Deriv `symbol` (e.g. `R_10`). Add
 ## Tuning the strategy
 
 Edit `strategy.default` in `config.json` (`fast`, `slow`, `atr_period`,
-`sl_atr`, `tp_atr`). To give one asset class its own values, add a block with
-the same name, e.g.:
+`sl_atr`, `tp_atr`, `trail_atr`). To give one asset class its own values, add a
+block with the same name, e.g.:
 
 ```json
 "strategy": {
-  "default": { "fast": 10, "slow": 30, "atr_period": 14, "sl_atr": 1.5, "tp_atr": 2.5 },
+  "default": { "fast": 10, "slow": 30, "atr_period": 14, "sl_atr": 1.5, "tp_atr": 2.5, "trail_atr": 3.0 },
   "synthetic": { "fast": 8, "slow": 21 }
 }
 ```

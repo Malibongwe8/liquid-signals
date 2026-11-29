@@ -31,13 +31,14 @@
   },
 
   "strategy": {
-    "comment": "Direction = SMA regime (fast>slow => BUY). Levels are ATR-scaled: entry=close, SL=entry -/+ sl_atr*ATR, TP=entry +/- tp_atr*ATR. Override per asset_class by adding a key with the same name (e.g. \"synthetic\").",
+    "comment": "Direction = SMA regime (fast>slow => BUY). Levels are ATR-scaled: entry=close, initial SL=entry -/+ sl_atr*ATR. Exit is a TRAILING stop: the stop follows the best price since entry by trail_atr*ATR (chandelier). tp_atr is only the reference target drawn on the chart - the trade is NOT closed there; it runs until the trail is hit. Override per asset_class by adding a key with the same name (e.g. \"synthetic\").",
     "default": {
       "fast": 10,
       "slow": 30,
       "atr_period": 14,
       "sl_atr": 1.5,
-      "tp_atr": 2.5
+      "tp_atr": 2.5,
+      "trail_atr": 3.0
     }
   },
 

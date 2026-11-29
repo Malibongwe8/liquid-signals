@@ -86,34 +86,6 @@ jobs:
             sleep 300
           done
 
-      - name: Diagnostics (state snapshot)
-        if: always()
-        continue-on-error: true
-        run: |
-          python forex_signal.py --status || true
-          python - <<'PY'
-          import tradebook, collections
-          db = tradebook.load()
-          done = [t for t in db["trades"] if t["status"] in ("win", "loss")]
-          print(f"closed={len(done)} open={sum(1 for t in db['trades'] if t['status']=='open')}")
-          print("by tf:", dict(collections.Counter(t["tf"] for t in done)))
-          print("by tf/status:", dict(collections.Counter((t["tf"], t["status"]) for t in done)))
-          print("by dir/status:", dict(collections.Counter((t["direction"], t["status"]) for t in done)))
-          for t in done[-60:]:
-              print(f"  {t['id']:>3} {t['key']:<16} {t['direction']:<4} {t['status']:<4} r={t['r']:+.2f} {t['opened_human']}")
-          PY
-
-      - name: Upload ledger
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: state-${{ github.run_id }}
-          path: |
-            paper_trades.json
-            forex_state.json
-          if-no-files-found: warn
-          retention-days: 3
-
       - name: Save state
         if: always()
         uses: actions/cache/save@v4
