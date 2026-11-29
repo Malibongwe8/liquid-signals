@@ -1,7 +1,7 @@
 """Intraday signal engine: analyse FX, indices and synthetic volatility
 indices, render a candlestick entry/TP/SL chart, push to Telegram.
 
-Timeframes: any of 5m / 15m / 1h (config ``timeframes``). Candles come from
+Timeframes: any of 5m / 15m / 30m / 1h / 4h / 1d (config ``timeframes``). Candles come from
 Yahoo Finance OHLC for FX ("EURUSD=X"), cash indices ("^DJI"/"^NDX") and crypto
 ("BTC-USD"), and from the Deriv WebSocket API for synthetic volatility indices
 (R_10/R_25/R_50/R_100).
@@ -217,7 +217,8 @@ def atr(candles, n):
 
 
 # Yahoo range needed to get enough candles at each interval.
-PERIOD_FOR = {"5m": "5d", "15m": "1mo", "1h": "1mo", "4h": "3mo", "1d": "6mo"}
+PERIOD_FOR = {"5m": "5d", "15m": "1mo", "30m": "1mo", "1h": "1mo",
+              "4h": "3mo", "1d": "6mo"}
 
 
 def instrument(item):
@@ -392,7 +393,9 @@ def _maybe_reentry(db, t, cfg, now, send=True):
             png = CHARTS / f"reentry_{t['id']}.png"
             render_chart(ra, sig, png, reentry=True)
             n = telegram.broadcast_photo(png, _reentry_caption(t, sig, mult, now),
-                                         parse_mode="HTML")
+                                         parse_mode="HTML",
+                                         pair=_item_name(t.get("item", {})),
+                                         tf=t.get("tf"))
             print(f"  [reentry] chart -> {n} subscriber(s)")
         except Exception as exc:
             print(f"  [reentry] chart/send failed: {exc}")
@@ -428,7 +431,9 @@ def _scan(cfg, send=True):
     if send:
         for t in closed:
             try:
-                n = telegram.broadcast(tradebook.result_message(t))
+                n = telegram.broadcast(tradebook.result_message(t),
+                                       pair=_item_name(t.get("item", {})),
+                                       tf=t.get("tf"))
                 print(f"  [closed] {t['key']} {t['status']} "
                       f"{t['result_units']:+.0f} {t['unit_name']} ({t['r']:+.2f}R)"
                       f"  -> {n} subscriber(s)")
@@ -465,6 +470,13 @@ def _scan(cfg, send=True):
             d = a["decimals"]
             prev = state.get(key)
             bias_line = f"  {key:<18} px={a['price']:.{d}f}  regime={a['regime']}"
+            if prev is None:
+                # First sighting of this instrument+timeframe (e.g. a newly
+                # added timeframe): record the baseline silently, because alerts
+                # fire only on a *change* of regime, not on first observation.
+                state[key] = a["regime"]
+                print(bias_line + "   [baselined]")
+                continue
             if prev == a["regime"]:
                 print(bias_line + "   (no change)")
                 continue
@@ -474,7 +486,8 @@ def _scan(cfg, send=True):
                 png = CHARTS / f"{key.replace('/', '-').replace(' ', '_')}.png"
                 try:
                     render_chart(a, s, png)
-                    telegram.broadcast_photo(png, caption_for(a, s, params, now))
+                    telegram.broadcast_photo(png, caption_for(a, s, params, now),
+                                             pair=_item_name(item), tf=tf)
                 except Exception as exc:
                     print(bias_line + f"   !! failed: {exc}")
                     continue
@@ -525,12 +538,39 @@ liquid-signals bot commands
 /menu    - show this list
 /status  - run state + active group + win-rates
 /group   - show or switch the scan group (/group a|b|c) (operator)
+
+My signal filter (personal):
+/filter  - show what I receive (pairs, timeframes, USD-only)
+/pairs   - my pairs: /pairs EURUSD XAUUSD | /pairs add BTCUSD | /pairs all
+/tf      - my timeframes: /tf 1h 4h 1d | /tf add 30m | /tf all
+/usd     - toggle USD-pairs-only
+
 /daily   - today's closed-trade stats
 /weekly  - last 7 days stats
 /monthly - last 30 days stats
 /positions - list open paper positions
 /pause   - stop sending signals (operator)
 /resume  - resume sending signals (operator)"""
+
+_TF_ORDER = ["5m", "15m", "30m", "1h", "4h", "1d"]
+
+
+def _tf_key(tf):
+    return _TF_ORDER.index(tf) if tf in _TF_ORDER else len(_TF_ORDER)
+
+
+def _filter_text(cid):
+    """Show a subscriber's personal signal filter."""
+    p = telegram.get_prefs(cid)
+    pairs = p.get("pairs", [])
+    tfs = p.get("timeframes", [])
+    return (
+        "MY SIGNAL FILTER\n"
+        f"Pairs:      {', '.join(pairs) if pairs else 'all'}\n"
+        f"Timeframes: {', '.join(sorted(tfs, key=_tf_key)) if tfs else 'all'}\n"
+        f"USD only:   {'on' if p.get('usd_only') else 'off'}\n"
+        "Commands: /pairs, /tf, /usd  (use 'all' to reset)"
+    )
 
 
 def _groups_text(cfg):
@@ -549,6 +589,10 @@ def setup_bot():
     """Register the '/' command menu with Telegram."""
     cmds = [
         {"command": "start", "description": "Join and receive signals"},
+        {"command": "filter", "description": "Show my signal filter"},
+        {"command": "pairs", "description": "Choose pairs I receive"},
+        {"command": "tf", "description": "Choose timeframes I receive"},
+        {"command": "usd", "description": "USD pairs only on/off"},
         {"command": "group", "description": "Show or switch the scan group"},
         {"command": "status", "description": "Run state + win-rates"},
         {"command": "daily", "description": "Today's stats"},
@@ -608,6 +652,70 @@ def run_command(text, cfg, from_chat=None):
         set_group(g)
         return (f"Scan group set to {g} - {defs[g].get('label', '')}.\n"
                 "Signals now follow this group.")
+
+    # --- personal signal filter (per subscriber) ---
+    if cmd in ("/filter", "/filters", "/settings"):
+        return _filter_text(from_chat)
+    if cmd in ("/pairs", "/pair"):
+        args = text.split()[1:]
+        cur = list(telegram.get_prefs(from_chat).get("pairs", []))
+        if not args:
+            return ("MY PAIRS  " + (", ".join(cur) if cur else "all (no filter)") +
+                    "\nUse: /pairs EURUSD XAUUSD   |   /pairs add BTCUSD   |   /pairs all")
+        sub = args[0].lower()
+        if sub in ("all", "reset", "clear", "none"):
+            telegram.set_prefs(from_chat, pairs=[])
+            return "Pairs: all - you'll receive every pair."
+        if sub in ("add", "+"):
+            new = sorted({telegram.norm_pair(x) for x in cur} |
+                         {telegram.norm_pair(x) for x in args[1:]})
+            telegram.set_prefs(from_chat, pairs=new)
+            return "Pairs: " + ", ".join(new)
+        if sub in ("remove", "rm", "del", "delete", "-"):
+            new = sorted({telegram.norm_pair(x) for x in cur} -
+                         {telegram.norm_pair(x) for x in args[1:]})
+            telegram.set_prefs(from_chat, pairs=new)
+            return "Pairs: " + (", ".join(new) if new else "all")
+        new = sorted({telegram.norm_pair(x) for x in args})
+        telegram.set_prefs(from_chat, pairs=new)
+        return f"Pairs set to: {', '.join(new)}\n({len(new)} pair(s). /pairs all resets.)"
+    if cmd in ("/tf", "/timeframes", "/timeframe"):
+        args = text.split()[1:]
+        cur = list(telegram.get_prefs(from_chat).get("timeframes", []))
+        if not args:
+            return ("MY TIMEFRAMES  " + (", ".join(sorted(cur, key=_tf_key)) if cur
+                    else "all") + "\nOptions: 5m 15m 30m 1h 4h 1d"
+                    "\nUse: /tf 1h 4h 1d   |   /tf add 30m   |   /tf all")
+        sub = args[0].lower()
+        if sub in ("all", "reset", "clear", "none"):
+            telegram.set_prefs(from_chat, timeframes=[])
+            return "Timeframes: all - you'll receive every timeframe."
+        if sub in ("add", "+"):
+            new = sorted({telegram.norm_tf(x) for x in cur} |
+                         {telegram.norm_tf(x) for x in args[1:]}, key=_tf_key)
+            telegram.set_prefs(from_chat, timeframes=new)
+            return "Timeframes: " + ", ".join(new)
+        if sub in ("remove", "rm", "del", "delete", "-"):
+            new = sorted({telegram.norm_tf(x) for x in cur} -
+                         {telegram.norm_tf(x) for x in args[1:]}, key=_tf_key)
+            telegram.set_prefs(from_chat, timeframes=new)
+            return "Timeframes: " + (", ".join(new) if new else "all")
+        new = sorted({telegram.norm_tf(x) for x in args}, key=_tf_key)
+        telegram.set_prefs(from_chat, timeframes=new)
+        return ("Timeframes set to: " + ", ".join(new) + "\nUse /tf all to reset.")
+    if cmd == "/usd":
+        args = text.split()[1:]
+        cur = telegram.get_prefs(from_chat).get("usd_only", False)
+        if args and args[0].lower() in ("on", "true", "1", "yes"):
+            on = True
+        elif args and args[0].lower() in ("off", "false", "0", "no"):
+            on = False
+        else:
+            on = not cur
+        telegram.set_prefs(from_chat, usd_only=on)
+        return ("USD pairs only: ON - only pairs containing USD will reach you."
+                if on else "USD pairs only: OFF.")
+
     if cmd == "/daily":
         return (f"DAILY  {tradebook.today()}\n"
                 + tradebook.stats_line("Today", tradebook.stats(db, tradebook.today())))

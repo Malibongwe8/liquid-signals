@@ -21,7 +21,8 @@ edit that file, not the code, to change the markets or the strategy.
 | Cash indices   | US30 (`^DJI`), US100 (`^NDX`)                            | Yahoo Finance          | Mon–Fri     |
 | Volatility     | Volatility 10/25/50/100 (`R_10`/`R_25`/`R_50`/`R_100`)  | Deriv WebSocket API    | Mon–Fri     |
 
-Each instrument is scanned on every timeframe in `timeframes` (5m / 15m / 1h).
+Each instrument is scanned on every timeframe in `timeframes`
+(**5m / 15m / 30m / 1h / 4h / 1d** by default, in `config.json`).
 
 ### Weekend universe (crypto only)
 
@@ -147,6 +148,10 @@ any time the loop is live:
 | Message      | What it does                                             |
 | ------------ | ------------------------------------------------------- |
 | `/start`     | **Join the signal list** — you receive every signal from then on |
+| `/filter`    | Show my personal filter (pairs, timeframes, USD-only)   |
+| `/pairs`     | Choose the pairs **I** receive (see below)              |
+| `/tf`        | Choose the timeframes **I** receive (see below)         |
+| `/usd`       | Toggle "USD pairs only" for me                          |
 | `/status`    | Run state (PAUSED/RUNNING) + active group + win-rates   |
 | `/group`     | Show the groups; `/group a\|b\|c` switches the scan group |
 | `/daily`     | Today's closed-trade stats                              |
@@ -171,6 +176,37 @@ signal list." `/pause` only **mutes** signals and paper trades — the loop stay
 alive precisely so `/resume` still reaches it. Run
 `python forex_signal.py --setup-bot` once to register the `/` menu in the
 Telegram client (the workflow also does this on every run).
+
+### Personal signal filter (per subscriber)
+
+Every subscriber can pick **which signals reach them** — independently of what
+the engine scans. The filter is applied at delivery time, so a signal that is
+sent to the channel can still be skipped for a subscriber who does not want it.
+A subscriber with no filter set receives **everything**.
+
+| Command                    | Effect                                                        |
+| -------------------------- | ------------------------------------------------------------- |
+| `/filter`                  | Show your current filter (pairs, timeframes, USD-only)        |
+| `/pairs`                   | Show your pairs                                               |
+| `/pairs EURUSD XAUUSD`     | Receive **only** these pairs (replaces the list)              |
+| `/pairs add BTCUSD`        | Add one pair (`+` works too)                                  |
+| `/pairs rm EURUSD`         | Remove a pair (`remove`/`del`/`-` work too)                   |
+| `/pairs all`               | Reset — receive every pair                                    |
+| `/tf`                      | Show your timeframes                                          |
+| `/tf 1h 4h 1d`             | Receive **only** these timeframes (30m/4h/1d aliases accepted)|
+| `/tf add 30m`              | Add a timeframe                                               |
+| `/tf rm 5m`                | Remove a timeframe                                            |
+| `/tf all`                  | Reset — receive every timeframe                               |
+| `/usd`                     | Toggle **USD pairs only** (a bare `/usd` flips it)            |
+| `/usd on` / `/usd off`     | Set USD-only explicitly                                       |
+
+Timeframes are canonicalised, so `30min`→`30m`, `4hr`→`4h`, `daily`→`1d`,
+`60m`→`1h`. Pairs are canonicalised too (`eur/usd`→`EURUSD`). The options are
+**5m, 15m, 30m, 1h, 4h, 1d**. Filters live in `subscribers.json` per chat id and
+survive across runs (carried in the GitHub cache).
+
+> Example: `/pairs EURUSD XAUUSD` + `/tf 1h 4h 1d` + `/usd off` means you only
+> get EURUSD or XAUUSD signals on the 1h, 4h or 1d timeframes.
 
 ### From the CLI
 

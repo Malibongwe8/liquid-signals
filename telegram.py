@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.parse
 import urllib.request
 import uuid
@@ -93,6 +94,44 @@ def set_commands(commands):
 
 SUBSCRIBERS = ROOT / "subscribers.json"
 
+# Per-subscriber delivery prefs. Empty list = "everything".
+DEFAULT_PREFS = {"pairs": [], "timeframes": [], "usd_only": False}
+TF_ALIASES = {
+    "5m": "5m", "5min": "5m", "15m": "15m", "15min": "15m",
+    "30m": "30m", "30min": "30m", "1h": "1h", "1hr": "1h", "1hour": "1h",
+    "60m": "1h", "60min": "1h", "4h": "4h", "4hr": "4h", "4hour": "4h",
+    "240m": "4h", "1d": "1d", "d": "1d", "day": "1d", "daily": "1d", "1day": "1d",
+}
+
+
+def norm_pair(s):
+    """Canonical pair id: upper-case, drop separators ('eur/usd' -> 'EURUSD')."""
+    return re.sub(r"[^A-Z0-9]", "", str(s).upper())
+
+
+def norm_tf(s):
+    """Canonical timeframe: accept 30m/30min, 4h/4hr, 1d/daily ..."""
+    k = str(s).strip().lower()
+    return TF_ALIASES.get(k, k)
+
+
+def _load_chats():
+    """chat_id(str) -> prefs dict. Migrates the old [id, ...] format."""
+    data = {}
+    if SUBSCRIBERS.exists():
+        try:
+            data = json.loads(SUBSCRIBERS.read_text())
+        except Exception:
+            data = {}
+    chats = data.get("chats", {})
+    if isinstance(chats, list):  # legacy format
+        chats = {str(int(c)): dict(DEFAULT_PREFS) for c in chats}
+    return chats
+
+
+def _save_chats(chats):
+    SUBSCRIBERS.write_text(json.dumps({"chats": chats}, indent=2))
+
 
 def subscribers():
     """All chat ids that should receive signals: the owner plus every joiner."""
@@ -100,37 +139,64 @@ def subscribers():
     owner = chat_id()
     if owner:
         ids.append(int(owner))
-    if SUBSCRIBERS.exists():
+    for c in _load_chats():
         try:
-            for x in json.loads(SUBSCRIBERS.read_text()).get("chats", []):
-                if int(x) not in ids:
-                    ids.append(int(x))
+            ci = int(c)
         except Exception:
-            pass
+            continue
+        if ci not in ids:
+            ids.append(ci)
     return ids
 
 
 def add_subscriber(cid):
     """Register a new member (from /start). True if newly added."""
     cid = int(cid)
-    data = {"chats": []}
-    if SUBSCRIBERS.exists():
-        try:
-            data = json.loads(SUBSCRIBERS.read_text())
-        except Exception:
-            pass
-    chats = [int(x) for x in data.get("chats", [])]
-    if cid in chats or cid == chat_id():
+    chats = _load_chats()
+    if str(cid) in chats or cid == chat_id():
         return False
-    chats.append(cid)
-    SUBSCRIBERS.write_text(json.dumps({"chats": chats}, indent=2))
+    chats[str(cid)] = dict(DEFAULT_PREFS)
+    _save_chats(chats)
     return True
 
 
-def broadcast(text, parse_mode=None):
-    """Send a message to every subscriber. Returns how many deliveries succeeded."""
+def get_prefs(cid):
+    """Delivery prefs for a chat (everything by default)."""
+    p = dict(DEFAULT_PREFS)
+    p.update(_load_chats().get(str(int(cid)), {}))
+    return p
+
+
+def set_prefs(cid, **fields):
+    """Merge fields into a chat's prefs and persist."""
+    chats = _load_chats()
+    p = get_prefs(cid)
+    p.update(fields)
+    chats[str(int(cid))] = p
+    _save_chats(chats)
+    return p
+
+
+def wants(cid, pair=None, tf=None):
+    """True if this chat's prefs allow a (pair, timeframe) signal."""
+    p = get_prefs(cid)
+    if p.get("usd_only") and pair and "USD" not in norm_pair(pair):
+        return False
+    pairs = {norm_pair(x) for x in p.get("pairs", [])}
+    if pairs and pair and norm_pair(pair) not in pairs:
+        return False
+    tfs = {norm_tf(x) for x in p.get("timeframes", [])}
+    if tfs and tf and norm_tf(tf) not in tfs:
+        return False
+    return True
+
+
+def broadcast(text, parse_mode=None, pair=None, tf=None):
+    """Send a message to every subscriber that wants it. Returns deliveries."""
     sent = 0
     for cid in subscribers():
+        if (pair or tf) and not wants(cid, pair, tf):
+            continue
         try:
             send_message(cid, text, parse_mode=parse_mode)
             sent += 1
@@ -139,10 +205,12 @@ def broadcast(text, parse_mode=None):
     return sent
 
 
-def broadcast_photo(png_path, caption="", parse_mode=None):
-    """Send a chart to every subscriber. Returns how many deliveries succeeded."""
+def broadcast_photo(png_path, caption="", parse_mode=None, pair=None, tf=None):
+    """Send a chart to every subscriber that wants it. Returns deliveries."""
     sent = 0
     for cid in subscribers():
+        if (pair or tf) and not wants(cid, pair, tf):
+            continue
         try:
             send_photo(cid, png_path, caption, parse_mode=parse_mode)
             sent += 1
