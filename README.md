@@ -82,6 +82,14 @@ weekends group C still resolves to the crypto that actually trades
 > expectancy from ≈ −0.01R to ≈ +0.24R per trade and is positive on every
 > instrument class.
 
+> **Win-rate tuning:** a following backtest (~1.3k signals) showed the *initial
+> stop* was still too tight and was the main source of losing trades. Widening
+> it from `sl_atr = 1.5` to `2.5` lifts the win-rate from **30% → 36%** while
+> keeping expectancy positive on every class (the wider stop is hit by noise
+> far less often, so more trades survive to be trailed into profit). The
+> trade-off is a slightly lower average R per win; set `sl_atr` back toward
+> `1.5` if you prefer fewer, larger wins.
+
 ## Loss re-entry
 
 When a paper trade closes as a **loss** (its SL was hit), the engine
@@ -192,7 +200,11 @@ Telegram client (the workflow also does this on every run).
 Every subscriber can pick **which signals reach them** — independently of what
 the engine scans. The filter is applied at delivery time, so a signal that is
 sent to the channel can still be skipped for a subscriber who does not want it.
-A subscriber with no filter set receives **everything**.
+
+A subscriber who has **never set** a filter receives the configured default
+pairs (`telegram.default_pairs` in `config.json` — currently
+**GBPUSD, USDCAD, USDJPY**). Set your own with `/pairs`, or clear the filter
+entirely with `/pairs all` to receive **everything**.
 
 | Command                    | Effect                                                        |
 | -------------------------- | ------------------------------------------------------------- |
@@ -319,7 +331,7 @@ block with the same name, e.g.:
 
 ```json
 "strategy": {
-  "default": { "fast": 10, "slow": 30, "atr_period": 14, "sl_atr": 1.5, "tp_atr": 2.5, "trail_atr": 3.0 },
+  "default": { "fast": 10, "slow": 30, "atr_period": 14, "sl_atr": 2.5, "tp_atr": 3.0, "trail_atr": 3.0 },
   "synthetic": { "fast": 8, "slow": 21 }
 }
 ```

@@ -115,6 +115,19 @@ def norm_tf(s):
     return TF_ALIASES.get(k, k)
 
 
+def default_pairs():
+    """Pairs delivered by default (config ``telegram.default_pairs``).
+
+    Used for any chat that has never run ``/pairs``; once a chat sets its own
+    list (even ``/pairs all`` -> empty = everything) that choice wins.
+    """
+    try:
+        return [norm_pair(x) for x in
+                _config().get("telegram", {}).get("default_pairs", [])]
+    except Exception:
+        return []
+
+
 def _load_chats():
     """chat_id(str) -> prefs dict. Migrates the old [id, ...] format."""
     data = {}
@@ -125,7 +138,7 @@ def _load_chats():
             data = {}
     chats = data.get("chats", {})
     if isinstance(chats, list):  # legacy format
-        chats = {str(int(c)): dict(DEFAULT_PREFS) for c in chats}
+        chats = {str(int(c)): {} for c in chats}
     return chats
 
 
@@ -150,20 +163,31 @@ def subscribers():
 
 
 def add_subscriber(cid):
-    """Register a new member (from /start). True if newly added."""
+    """Register a new member (from /start). True if newly added.
+
+    Stored with empty prefs so the member inherits the configured defaults
+    (``telegram.default_pairs``) until they pick their own.
+    """
     cid = int(cid)
     chats = _load_chats()
     if str(cid) in chats or cid == chat_id():
         return False
-    chats[str(cid)] = dict(DEFAULT_PREFS)
+    chats[str(cid)] = {}
     _save_chats(chats)
     return True
 
 
 def get_prefs(cid):
-    """Delivery prefs for a chat (everything by default)."""
+    """Delivery prefs for a chat.
+
+    A chat that has never set its pairs inherits ``telegram.default_pairs``;
+    once it runs ``/pairs`` (including ``/pairs all``) its own choice wins.
+    """
+    stored = _load_chats().get(str(int(cid)), {})
     p = dict(DEFAULT_PREFS)
-    p.update(_load_chats().get(str(int(cid)), {}))
+    if "pairs" not in stored:
+        p["pairs"] = default_pairs()
+    p.update(stored)
     return p
 
 
