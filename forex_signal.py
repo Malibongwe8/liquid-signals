@@ -216,6 +216,47 @@ def atr(candles, n):
     return sum(trs) / len(trs)
 
 
+def support_resistance(candles, atr_, window=3, tol_atr=0.6, max_zones=2):
+    """Strongest horizontal support/resistance levels (pivot clusters).
+
+    A pivot high is a candle whose high is the highest within ``window`` bars
+    on each side (mirrored for lows). Pivots within ``tol_atr`` x ATR of each
+    other are merged into one zone; the more pivots a zone contains, the
+    *stronger* it is. Levels are split by the latest close into support
+    (below price) and resistance (above price), each sorted strongest-first.
+
+    Returns ``(supports, resistances)`` as lists of ``(price, touches)``.
+    """
+    if atr_ is None or len(candles) < window * 2 + 1:
+        return [], []
+    highs, lows = [], []
+    for i in range(window, len(candles) - window):
+        seg = candles[i - window:i + window + 1]
+        if candles[i]["h"] >= max(c["h"] for c in seg):
+            highs.append(candles[i]["h"])
+        if candles[i]["l"] <= min(c["l"] for c in seg):
+            lows.append(candles[i]["l"])
+    tol = tol_atr * atr_
+    price = candles[-1]["c"]
+
+    def cluster(values):
+        values = sorted(values)
+        zones = []  # [mean, count]
+        for v in values:
+            if zones and v - zones[-1][0] <= tol:
+                mean, n = zones[-1]
+                zones[-1] = [(mean * n + v) / (n + 1), n + 1]
+            else:
+                zones.append([v, 1])
+        return zones
+
+    res = [z for z in cluster(highs) if z[0] > price]
+    sup = [z for z in cluster(lows) if z[0] < price]
+    res.sort(key=lambda z: (-z[1], z[0] - price))
+    sup.sort(key=lambda z: (-z[1], price - z[0]))
+    return sup[:max_zones], res[:max_zones]
+
+
 # Yahoo range needed to get enough candles at each interval.
 PERIOD_FOR = {"5m": "5d", "15m": "1mo", "30m": "1mo", "1h": "1mo",
               "4h": "3mo", "1d": "6mo"}
@@ -299,6 +340,19 @@ def render_chart(a, s, path, reentry=False):
         lo, hi = sorted((c["o"], c["c"]))
         ax.add_patch(Rectangle((i - 0.3, lo), 0.6, max(hi - lo, 1e-9),
                                facecolor=color, edgecolor=color, lw=0.4))
+
+    # Strong resistance (red) and support (green): the strongest pivot cluster
+    # above / below price, drawn as a shaded zone + labelled line.
+    sup, res = support_resistance(candles, a.get("atr"), max_zones=1)
+    band = 0.3 * a["atr"] if a.get("atr") else 0.0
+    for lvl, touches in res:
+        ax.axhspan(lvl - band, lvl + band, facecolor="#d73027", alpha=0.10, zorder=0)
+        ax.axhline(lvl, color="#d73027", lw=2.0, alpha=0.85,
+                   label=f"resistance {lvl:.{d}f} ({int(touches)}x)")
+    for lvl, touches in sup:
+        ax.axhspan(lvl - band, lvl + band, facecolor="#1a9850", alpha=0.10, zorder=0)
+        ax.axhline(lvl, color="#1a9850", lw=2.0, alpha=0.85,
+                   label=f"support {lvl:.{d}f} ({int(touches)}x)")
 
     ax.axhline(s["entry"], color="#555555", ls="--", lw=1.1,
                label=f"entry {s['entry']:.{d}f}")
@@ -394,7 +448,8 @@ def _maybe_reentry(db, t, cfg, now, send=True):
         try:
             candles, _ = feeds.candles_for(t.get("feed", "index"), t["symbol"],
                                            t["tf"], t["period"])
-            ra = {"candles": candles, "decimals": t["decimals"], "label": t["key"]}
+            ra = {"candles": candles, "decimals": t["decimals"], "label": t["key"],
+                  "atr": t.get("atr")}
             png = CHARTS / f"reentry_{t['id']}.png"
             render_chart(ra, sig, png, reentry=True)
             n = telegram.broadcast_photo(png, _reentry_caption(t, sig, mult, now),

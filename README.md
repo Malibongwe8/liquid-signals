@@ -75,6 +75,9 @@ weekends group C still resolves to the crypto that actually trades
   drawn on the chart is only a reference level, not an exit.
 * A message is sent **only when the regime changes** for an instrument+timeframe
   (state dedup), so the channel is not spammed with the same bias every loop.
+* The chart highlights the strongest **resistance** (red) and **support**
+  (green): horizontal pivot clusters above/below price, drawn as a shaded zone
+  plus a line labelled with how many times the level was tested (`3x` = strong).
 
 > Why: a fixed take-profit capped the winners while the tight ATR stop was taken
 > out by noise, so the book ran below the break-even win-rate. Backtested over
