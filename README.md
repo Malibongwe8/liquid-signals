@@ -64,7 +64,11 @@ weekends group C still resolves to the crypto that actually trades
 
 ## Strategy
 
-* **Direction** comes from the SMA *regime*: `fast > slow` → **BUY**, `fast < slow` → **SELL**.
+* **Direction** starts from the SMA *regime*: `fast > slow` → **BUY**, `fast < slow` → **SELL**.
+* **S/R override** (`strategy.default.direction_from_sr`, default `true`): the
+  direction is then set by where price sits — nearer the **resistance** → **BUY**,
+  nearer the **support** → **SELL**. Set it to `false` to keep the pure regime
+  direction. The caption says `Basis: S/R — price nearer …` when it applies.
 * **Levels** are ATR-scaled:
   * `entry = latest close`
   * initial `SL = entry − sl_atr × ATR` (BUY) / `entry + sl_atr × ATR` (SELL)
@@ -334,7 +338,7 @@ block with the same name, e.g.:
 
 ```json
 "strategy": {
-  "default": { "fast": 10, "slow": 30, "atr_period": 14, "sl_atr": 2.5, "tp_atr": 3.0, "trail_atr": 3.0 },
+  "default": { "fast": 10, "slow": 30, "atr_period": 14, "sl_atr": 2.5, "tp_atr": 3.0, "trail_atr": 3.0, "direction_from_sr": true },
   "synthetic": { "fast": 8, "slow": 21 }
 }
 ```

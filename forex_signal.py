@@ -8,11 +8,13 @@ Yahoo Finance OHLC for FX ("EURUSD=X"), cash indices ("^DJI"/"^NDX") and crypto
 
 Signal logic
 ------------
-Direction comes from the SMA regime (fast > slow -> BUY, fast < slow -> SELL).
+Direction starts from the SMA regime (fast > slow -> BUY, fast < slow -> SELL),
+then - while ``direction_from_sr`` is true - is overridden by price location:
+nearer the strongest resistance -> BUY, nearer the strongest support -> SELL.
 Levels are ATR-scaled:
     entry = latest close
     SL    = entry -/+ sl_atr * ATR
-    TP    = entry +/- tp_atr * ATR
+    TP    = entry +/- tp_atr * ATR   (reference only; exit is a trailing stop)
 where ATR is the true range over ``atr_period`` candles.
 
 A message is sent only when an instrument+timeframe regime *changes*, so the
@@ -257,6 +259,25 @@ def support_resistance(candles, atr_, window=3, tol_atr=0.6, max_zones=2):
     return sup[:max_zones], res[:max_zones]
 
 
+def sr_bias(candles, atr_, price, max_zones=1):
+    """Signal direction from proximity to support/resistance.
+
+    Rule: price nearer the **resistance** -> BUY, nearer the **support** -> SELL.
+    Uses the same strongest zones the chart highlights (``max_zones=1``), so the
+    direction always agrees with the red/green lines drawn on the signal.
+    Returns ``(direction, near)`` where ``near`` is ``"resistance"`` or
+    ``"support"``; ``None`` when no level exists on either side.
+    """
+    sup, res = support_resistance(candles, atr_, max_zones=max_zones)
+    dr = min((lvl - price for lvl, _ in res), default=None)  # gap up to resistance
+    ds = min((price - lvl for lvl, _ in sup), default=None)  # gap down to support
+    if dr is None and ds is None:
+        return None
+    if ds is None or (dr is not None and dr < ds):
+        return "BUY", "resistance"
+    return "SELL", "support"
+
+
 # Yahoo range needed to get enough candles at each interval.
 PERIOD_FOR = {"5m": "5d", "15m": "1mo", "30m": "1mo", "1h": "1mo",
               "4h": "3mo", "1d": "6mo"}
@@ -316,6 +337,12 @@ def analyze(item, interval, params):
 
 def build_signal(a, params):
     direction = "BUY" if a["regime"] == "up" else "SELL"
+    # Direction override: nearer resistance -> BUY, nearer support -> SELL.
+    sr_near = None
+    if params.get("direction_from_sr", True):
+        bias = sr_bias(a["candles"][-150:], a["atr"], a["price"])
+        if bias:
+            direction, sr_near = bias
     entry, atr_ = a["price"], a["atr"]
     if direction == "BUY":
         sl, tp = entry - params["sl_atr"] * atr_, entry + params["tp_atr"] * atr_
@@ -324,7 +351,7 @@ def build_signal(a, params):
     risk = abs(entry - sl)
     rr = abs(tp - entry) / risk if risk else 0.0
     return {"direction": direction, "entry": entry, "tp": tp, "sl": sl, "rr": rr,
-            "trail_atr": params.get("trail_atr", 3.0)}
+            "trail_atr": params.get("trail_atr", 3.0), "sr_near": sr_near}
 
 
 def render_chart(a, s, path, reentry=False):
@@ -393,14 +420,20 @@ def caption_for(a, s, params, now):
     tp_u = abs(s["tp"] - s["entry"]) / unit
     sl_u = abs(s["entry"] - s["sl"]) / unit
     trail = params.get("trail_atr", 3.0)
+    if s.get("sr_near"):
+        basis = (f"Basis: S/R \u2014 price nearer {s['sr_near']} "
+                 f"(regime {a['regime']}), ATR{params['atr_period']} {a['atr']:.{d}f}")
+    else:
+        basis = (f"Basis: trend {a['regime']} "
+                 f"(SMA{params['fast']}/{params['slow']}), "
+                 f"ATR{params['atr_period']} {a['atr']:.{d}f}")
     return (
         f"{a['label']}  {s['direction']}\n"
         f"Entry: {s['entry']:.{d}f}\n"
         f"SL:    {s['sl']:.{d}f}  (-{tradebook.fmt_units(sl_u, d)} {un})\n"
         f"Target:{s['tp']:.{d}f}  (+{tradebook.fmt_units(tp_u, d)} {un})\n"
         f"Exit:  trailing stop ({trail:g}xATR behind price)\n"
-        f"Basis: trend {a['regime']} (SMA{params['fast']}/{params['slow']}), "
-        f"ATR{params['atr_period']} {a['atr']:.{d}f}\n"
+        f"{basis}\n"
         f"Time:  {now}"
     )
 
