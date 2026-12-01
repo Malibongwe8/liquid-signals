@@ -65,10 +65,12 @@ weekends group C still resolves to the crypto that actually trades
 ## Strategy
 
 * **Direction** starts from the SMA *regime*: `fast > slow` → **BUY**, `fast < slow` → **SELL**.
-* **S/R override** (`strategy.default.direction_from_sr`, default `true`): the
-  direction is then set by where price sits — nearer the **resistance** → **BUY**,
-  nearer the **support** → **SELL**. Set it to `false` to keep the pure regime
-  direction. The caption says `Basis: S/R — price nearer …` when it applies.
+* **S/R override** (`strategy.default.direction_from_sr`, default `false`):
+  when on, the direction is set by where price sits — nearer the **resistance**
+  → **BUY**, nearer the **support** → **SELL**. It ships **off**: a ~1.1k-signal
+  backtest showed this rule *lowers* performance (win-rate 35% vs 37%, expectancy
+  +0.02R vs +0.11R vs the regime). Set it to `true` to experiment; when it
+  applies the caption reads `Basis: S/R — price nearer …`.
 * **Levels** are ATR-scaled:
   * `entry = latest close`
   * initial `SL = entry − sl_atr × ATR` (BUY) / `entry + sl_atr × ATR` (SELL)
