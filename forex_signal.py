@@ -343,18 +343,27 @@ def build_signal(a, params):
         bias = sr_bias(a["candles"][-150:], a["atr"], a["price"])
         if bias:
             direction, sr_near = bias
+    # Invert: send the opposite of the direction the engine chose (fade it).
+    inverted = bool(params.get("invert", False))
+    if inverted:
+        direction = "SELL" if direction == "BUY" else "BUY"
     entry, atr_ = a["price"], a["atr"]
+    sl_d = params["sl_atr"] * atr_
+    tp_d = params["tp_atr"] * atr_
+    if params.get("symmetric_levels", False):
+        tp_d = sl_d  # TP and SL sit the SAME distance from entry
     if direction == "BUY":
-        sl, tp = entry - params["sl_atr"] * atr_, entry + params["tp_atr"] * atr_
+        sl, tp = entry - sl_d, entry + tp_d
     else:
-        sl, tp = entry + params["sl_atr"] * atr_, entry - params["tp_atr"] * atr_
+        sl, tp = entry + sl_d, entry - tp_d
     risk = abs(entry - sl)
     rr = abs(tp - entry) / risk if risk else 0.0
     return {"direction": direction, "entry": entry, "tp": tp, "sl": sl, "rr": rr,
-            "trail_atr": params.get("trail_atr", 3.0), "sr_near": sr_near}
+            "trail_atr": params.get("trail_atr", 3.0), "sr_near": sr_near,
+            "inverted": inverted}
 
 
-def render_chart(a, s, path, reentry=False):
+def render_chart(a, s, path, reentry=False, inverted=False):
     candles = a["candles"][-150:]
     n = len(candles)
     d = a["decimals"]
@@ -403,6 +412,15 @@ def render_chart(a, s, path, reentry=False):
                 fontsize=10, fontweight="bold", color="white",
                 bbox=dict(facecolor="#8a2be2", edgecolor="none",
                           boxstyle="round,pad=0.35"))
+    elif inverted:
+        # An inverted (faded) signal: also purple, to match the 💜 push style.
+        ax.set_title(f"INVERTED   {a['label']}  {s['direction']}",
+                     color="#8a2be2", fontweight="bold")
+        ax.text(0.5, 1.01, "INVERTED — opposite of the trend signal, equal TP/SL gap",
+                transform=ax.transAxes, ha="center", va="bottom",
+                fontsize=10, fontweight="bold", color="white",
+                bbox=dict(facecolor="#8a2be2", edgecolor="none",
+                          boxstyle="round,pad=0.35"))
     else:
         ax.set_title(f"{a['label']}  {s['direction']} signal  (candles)",
                      color="#1a9850" if s["direction"] == "BUY" else "#d73027",
@@ -435,6 +453,30 @@ def caption_for(a, s, params, now):
         f"Exit:  trailing stop ({trail:g}xATR behind price)\n"
         f"{basis}\n"
         f"Time:  {now}"
+    )
+
+
+def _inverted_caption(a, s, params, now):
+    """💜 caption for an inverted (faded) signal.
+
+    The engine chose one side; we send the OPPOSITE, with TP and SL the same
+    distance from entry. Telegram cannot colour text, so the purple is carried
+    by the 💜 marker and the purple chart title.
+    """
+    d, unit, un = a["decimals"], a["unit"], a["unit_name"]
+    tp_u = abs(s["tp"] - s["entry"]) / unit
+    sl_u = abs(s["entry"] - s["sl"]) / unit
+    trail = params.get("trail_atr", 3.0)
+    return (
+        "\U0001f49c "
+        f"{a['label']}  {s['direction']}\n"
+        f"Entry: {s['entry']:.{d}f}\n"
+        f"SL:    {s['sl']:.{d}f}  (-{tradebook.fmt_units(sl_u, d)} {un})\n"
+        f"Target:{s['tp']:.{d}f}  (+{tradebook.fmt_units(tp_u, d)} {un})   (same range)\n"
+        f"Exit:  trailing stop ({trail:g}xATR behind price)\n"
+        f"Inverse of trend {a['regime']} "
+        f"(SMA{params['fast']}/{params['slow']}), ATR{params['atr_period']} {a['atr']:.{d}f}\n"
+        f"Time:  {now}  \U0001f49c"
     )
 
 
@@ -589,9 +631,14 @@ def _scan(cfg, send=True):
             if send:
                 png = CHARTS / f"{key.replace('/', '-').replace(' ', '_')}.png"
                 try:
-                    render_chart(a, s, png)
-                    telegram.broadcast_photo(png, caption_for(a, s, params, now),
-                                             pair=_item_name(item), tf=tf)
+                    if s.get("inverted"):
+                        render_chart(a, s, png, inverted=True)
+                        telegram.broadcast_photo(png, _inverted_caption(a, s, params, now),
+                                                 pair=_item_name(item), tf=tf)
+                    else:
+                        render_chart(a, s, png)
+                        telegram.broadcast_photo(png, caption_for(a, s, params, now),
+                                                 pair=_item_name(item), tf=tf)
                 except Exception as exc:
                     print(bias_line + f"   !! failed: {exc}")
                     continue
@@ -619,9 +666,14 @@ def send_test(cfg):
     a = analyze(item, cfg.get("timeframes", ["1h"])[0], params)
     s = build_signal(a, params)
     png = CHARTS / "test.png"
-    render_chart(a, s, png)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    n = telegram.broadcast_photo(png, "TEST\n" + caption_for(a, s, params, now))
+    if s.get("inverted"):
+        render_chart(a, s, png, inverted=True)
+        cap = _inverted_caption(a, s, params, now)
+    else:
+        render_chart(a, s, png)
+        cap = caption_for(a, s, params, now)
+    n = telegram.broadcast_photo(png, "TEST\n" + cap)
     print(f"sent test to {n} subscriber(s)")
     return n
 
