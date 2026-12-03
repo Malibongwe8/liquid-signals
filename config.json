@@ -1,6 +1,6 @@
 {
   "poll_seconds": 300,
-  "timeframes": ["5m", "15m", "30m", "1h", "4h", "1d"],
+  "timeframes": ["5m", "15m", "30m", "1h"],
 
   "schedule": {
     "comment": "On these UTC weekdays only items flagged \"weekend\": true are scanned (crypto). Items flagged \"weekend_only\": true are skipped the rest of the week.",
@@ -26,7 +26,7 @@
 
   "telegram": {
     "comment": "Leave blank in the repo. Provide via env TELEGRAM_TOKEN / TELEGRAM_CHAT_ID or a git-ignored secrets.json. New members join by sending /start; they are stored in subscribers.json.",
-    "default_pairs": ["GBPUSD", "USDCAD", "USDJPY"],
+    "default_pairs": ["GBPUSD", "USDCAD", "GBPJPY", "BTCUSD"],
     "default_pairs_comment": "Pairs delivered by DEFAULT to anyone who has not set their own filter. Change per-chat with the Telegram /pairs command (e.g. /pairs EURUSD AUDUSD NZDUSD, or /pairs all for everything).",
     "token": "",
     "chat_id": null
@@ -46,42 +46,10 @@
   },
 
   "watchlist": [
-    { "asset_class": "index", "group": "metals", "name": "XAUUSD", "symbol": "GC=F", "decimals": 2, "unit_name": "USD" },
-
-    { "asset_class": "spot", "group": "crypto", "name": "BTCUSD", "symbol": "BTC-USD", "decimals": 2, "weekend": true },
-    { "asset_class": "spot", "group": "crypto", "name": "ETHUSD", "symbol": "ETH-USD", "decimals": 2, "weekend": true, "weekend_only": true },
-    { "asset_class": "spot", "group": "crypto", "name": "ETHBTC", "symbol": "ETH-BTC", "decimals": 6, "unit_name": "BTC", "weekend": true, "weekend_only": true },
-
-    { "asset_class": "forex", "group": "majors", "base": "EUR", "quote": "USD" },
     { "asset_class": "forex", "group": "majors", "base": "GBP", "quote": "USD" },
-    { "asset_class": "forex", "group": "majors", "base": "USD", "quote": "JPY" },
-    { "asset_class": "forex", "group": "majors", "base": "USD", "quote": "CHF" },
     { "asset_class": "forex", "group": "majors", "base": "USD", "quote": "CAD" },
-    { "asset_class": "forex", "group": "majors", "base": "AUD", "quote": "USD" },
-    { "asset_class": "forex", "group": "majors", "base": "NZD", "quote": "USD" },
-
-    { "asset_class": "forex", "group": "minors", "base": "EUR", "quote": "GBP" },
-    { "asset_class": "forex", "group": "minors", "base": "EUR", "quote": "JPY" },
     { "asset_class": "forex", "group": "minors", "base": "GBP", "quote": "JPY" },
-    { "asset_class": "forex", "group": "minors", "base": "EUR", "quote": "CHF" },
-    { "asset_class": "forex", "group": "minors", "base": "EUR", "quote": "AUD" },
-    { "asset_class": "forex", "group": "minors", "base": "EUR", "quote": "CAD" },
-    { "asset_class": "forex", "group": "minors", "base": "GBP", "quote": "CHF" },
-    { "asset_class": "forex", "group": "minors", "base": "GBP", "quote": "AUD" },
-    { "asset_class": "forex", "group": "minors", "base": "AUD", "quote": "JPY" },
-    { "asset_class": "forex", "group": "minors", "base": "AUD", "quote": "NZD" },
-    { "asset_class": "forex", "group": "minors", "base": "CAD", "quote": "JPY" },
-    { "asset_class": "forex", "group": "minors", "base": "CHF", "quote": "JPY" },
-    { "asset_class": "forex", "group": "minors", "base": "NZD", "quote": "JPY" },
-    { "asset_class": "forex", "group": "minors", "base": "EUR", "quote": "NZD" },
-    { "asset_class": "forex", "group": "minors", "base": "GBP", "quote": "NZD" },
 
-    { "asset_class": "index", "group": "cash", "name": "US30", "symbol": "^DJI" },
-    { "asset_class": "index", "group": "cash", "name": "US100", "symbol": "^NDX" },
-
-    { "asset_class": "synthetic", "group": "volatility", "name": "Volatility 10", "symbol": "R_10" },
-    { "asset_class": "synthetic", "group": "volatility", "name": "Volatility 25", "symbol": "R_25" },
-    { "asset_class": "synthetic", "group": "volatility", "name": "Volatility 50", "symbol": "R_50" },
-    { "asset_class": "synthetic", "group": "volatility", "name": "Volatility 100", "symbol": "R_100" }
+    { "asset_class": "spot", "group": "crypto", "name": "BTCUSD", "symbol": "BTC-USD", "decimals": 2, "weekend": true }
   ]
 }
