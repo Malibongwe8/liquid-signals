@@ -22,7 +22,10 @@ permissions:
 # Only one scanning loop at a time. Each job ends by dispatching the next one,
 # which queues behind this group, so runs never overlap and never double-settle.
 concurrency:
-  group: signal-scan
+  # Normal scans share one lane (serialized). A one-shot control dispatch
+  # (command=pause|resume) gets its own lane so it can run even while the
+  # scanning loop holds the main lane.
+  group: signal-scan-${{ github.event.inputs.command || 'main' }}
   cancel-in-progress: false
 
 jobs:
