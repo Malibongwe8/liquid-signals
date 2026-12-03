@@ -395,13 +395,13 @@ def render_chart(a, s, path, reentry=False):
          for i in ticks], rotation=30, ha="right", fontsize=7)
 
     if reentry:
-        # A re-issued loss: mark it in red so it is unmistakable.
-        ax.set_title(f"RE-ENTRY (previous SL hit)   {a['label']}  {s['direction']}",
-                     color="#b00000", fontweight="bold")
-        ax.text(0.5, 1.01, "LOSS RE-ISSUED — entry = old stop, TP unchanged",
+        # A reversal after a stop-out: mark it in purple so it is unmistakable.
+        ax.set_title(f"REVERSAL (previous SL hit)   {a['label']}  {s['direction']}",
+                     color="#8a2be2", fontweight="bold")
+        ax.text(0.5, 1.01, "REVERSAL — opposite side, same range",
                 transform=ax.transAxes, ha="center", va="bottom",
                 fontsize=10, fontweight="bold", color="white",
-                bbox=dict(facecolor="#b00000", edgecolor="none",
+                bbox=dict(facecolor="#8a2be2", edgecolor="none",
                           boxstyle="round,pad=0.35"))
     else:
         ax.set_title(f"{a['label']}  {s['direction']} signal  (candles)",
@@ -438,37 +438,48 @@ def caption_for(a, s, params, now):
     )
 
 
-def _reentry_caption(t, s, mult, now):
-    """Italic (HTML) caption so a re-issued loss is visually unmistakable."""
+def _reversal_caption(t, s, now):
+    """💜 caption for a reversal (fired after a stop-out).
+
+    Telegram bot messages cannot carry font colours, so the purple is carried by
+    the 💜 marker here and by the purple chart title.
+    """
     d = t["decimals"]
     return (
-        "<i>"
-        f"\u26a0 {t['key']}  {s['direction']}  \u2014 RE-ENTRY (previous SL hit)\n"
-        f"Entry: {s['entry']:.{d}f}   (was the stop)\n"
-        f"TP:    {s['tp']:.{d}f}   (unchanged)\n"
-        f"SL:    {s['sl']:.{d}f}   ({mult:g}x original risk away)\n"
-        f"Time:  {now}"
-        "</i>"
+        "\U0001f49c "
+        f"{t['key']}  {s['direction']}  \u2014 REVERSAL "
+        f"(previous {t['direction']} hit SL)\n"
+        f"Entry: {s['entry']:.{d}f}   (where it stopped out)\n"
+        f"SL:    {s['sl']:.{d}f}   (same range)\n"
+        f"Target:{s['tp']:.{d}f}   (same range)\n"
+        f"Time:  {now}  \U0001f49c"
     )
 
 
 def _maybe_reentry(db, t, cfg, now, send=True):
-    """Re-issue a stopped-out trade: entry -> old SL, TP unchanged, wider SL.
+    """Reverse a stopped-out trade: issue the OPPOSITE direction.
 
-    Returns the new trade, or None if re-entry is disabled/exhausted.
+    The reversal is entered where the loss closed and keeps the lost trade's
+    range - its stop and target sit the same distance away, just mirrored.
+    Returns the new trade, or None if disabled / already reversed once.
     """
     r = cfg.get("reentry", {})
     if not r.get("enabled", True) or t["status"] != "loss":
         return None
     if t.get("reentry_count", 0) >= int(r.get("max", 1)):
         return None
-    risk = abs(t["entry"] - t["sl"])
-    if not risk:
+    risk = abs(t["entry"] - t["sl"])          # original loss range
+    target = abs(t["tp"] - t["entry"])        # original win range
+    if not risk or not target or t.get("exit") is None:
         return None
-    mult = float(r.get("sl_mult", 2.0))
-    entry, tp = t["sl"], t["tp"]
-    sl = entry - mult * risk if t["direction"] == "BUY" else entry + mult * risk
-    sig = {"direction": t["direction"], "entry": entry, "tp": tp, "sl": sl,
+    mult = float(r.get("sl_mult", 1.0))
+    direction = "SELL" if t["direction"] == "BUY" else "BUY"
+    entry = t["exit"]
+    if direction == "BUY":
+        sl, tp = entry - mult * risk, entry + target
+    else:
+        sl, tp = entry + mult * risk, entry - target
+    sig = {"direction": direction, "entry": entry, "tp": tp, "sl": sl,
            "rr": 0.0, "trail_atr": t.get("trail_atr", 3.0)}
     a = {"feed": t.get("feed", "index"), "unit": t["unit"],
          "unit_name": t["unit_name"], "decimals": t["decimals"],
@@ -483,15 +494,15 @@ def _maybe_reentry(db, t, cfg, now, send=True):
                                            t["tf"], t["period"])
             ra = {"candles": candles, "decimals": t["decimals"], "label": t["key"],
                   "atr": t.get("atr")}
-            png = CHARTS / f"reentry_{t['id']}.png"
+            png = CHARTS / f"reversal_{t['id']}.png"
             render_chart(ra, sig, png, reentry=True)
-            n = telegram.broadcast_photo(png, _reentry_caption(t, sig, mult, now),
+            n = telegram.broadcast_photo(png, _reversal_caption(t, sig, now),
                                          parse_mode="HTML",
                                          pair=_item_name(t.get("item", {})),
                                          tf=t.get("tf"))
-            print(f"  [reentry] chart -> {n} subscriber(s)")
+            print(f"  [reversal] chart -> {n} subscriber(s)")
         except Exception as exc:
-            print(f"  [reentry] chart/send failed: {exc}")
+            print(f"  [reversal] chart/send failed: {exc}")
     return new
 
 
@@ -532,12 +543,12 @@ def _scan(cfg, send=True):
                       f"  -> {n} subscriber(s)")
             except Exception as exc:
                 print(f"  [closed] {t['key']} !! send failed: {exc}")
-        # Losers are re-issued: entry -> old SL, TP unchanged, wider stop.
+        # Losers are reversed: the OPPOSITE signal, same range (purple).
         for t in closed:
             new = _maybe_reentry(db, t, cfg, now, send=True)
             if new:
                 d = new["decimals"]
-                print(f"  [reentry] {new['key']} {new['direction']} "
+                print(f"  [reversal] {new['key']} {new['direction']} "
                       f"entry {new['entry']:.{d}f}  TP {new['tp']:.{d}f}  "
                       f"SL {new['sl']:.{d}f}")
     tradebook.save(db)

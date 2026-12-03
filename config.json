@@ -8,9 +8,9 @@
   },
 
   "reentry": {
-    "comment": "After a trade is stopped out, re-issue it: entry moves to the old SL, TP is unchanged, and the new SL is placed sl_mult x the original risk away from the new entry. max = how many times a position may re-enter after losses (1 = one recovery).",
+    "comment": "After a trade is stopped out, the engine REVERSES: it issues the OPPOSITE signal, entered where the loss closed, keeping the same range (stop and target sit the same distance away as the lost trade, mirrored). sl_mult scales that stop distance (1.0 = same range). max = reversals per position (1 = once).",
     "enabled": true,
-    "sl_mult": 2.0,
+    "sl_mult": 1.0,
     "max": 1
   },
 

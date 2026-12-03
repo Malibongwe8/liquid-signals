@@ -99,32 +99,37 @@ weekends group C still resolves to the crypto that actually trades
 > trade-off is a slightly lower average R per win; set `sl_atr` back toward
 > `1.5` if you prefer fewer, larger wins.
 
-## Loss re-entry
+## Loss reversal (reversal trade)
 
-When a paper trade closes as a **loss** (its SL was hit), the engine
-automatically re-issues the same idea once, so a stop-out is followed by a
-second attempt around the old stop:
+When a paper trade closes as a **loss** (its SL/trailing stop was hit), the
+engine fires the **opposite** signal once — a stop-and-reverse:
 
-* **Entry** moves to where the **SL** was (`old SL`);
-* **target** stays exactly where the old TP was;
-* **SL** is placed `reentry.sl_mult` × the original risk **away from the new entry**;
-* direction is unchanged (a stopped-out BUY re-enters as a BUY).
+* **Entry** is where the loss closed (the old stop);
+* **direction flips** (a stopped-out BUY becomes a SELL, and vice-versa);
+* **range is unchanged**: the reversal's SL and target sit the *same distance*
+  away as the lost trade's, just mirrored (SL distance scaled by
+  `reentry.sl_mult`, `1.0` = same range).
 
 Tune it in `config.json`:
 
 ```json
-"reentry": { "enabled": true, "sl_mult": 2.0, "max": 1 }
+"reentry": { "enabled": true, "sl_mult": 1.0, "max": 1 }
 ```
 
-`max` caps how many times a position may recover after losses (`1` = a single
-re-entry; a re-entry that also loses is not re-issued), so **each signal is
-re-issued at most once**. Each re-entry is linked to its parent (`reentry_of`)
-so the chain is visible in the ledger.
+`max` caps reversals per position (`1` = a single reversal; a reversal that also
+loses is not reversed again), so **each signal reverses at most once**. Each
+reversal is linked to its parent (`reentry_of`) so the chain is visible in the
+ledger.
 
-To make an updated signal easy to spot, the re-entry is styled differently: its
-Telegram caption is **italic** (`parse_mode=HTML`) and the chart carries a **red
-banner** — `RE-ENTRY (previous SL hit)` — with a red strip reading
-"LOSS RE-ISSUED — entry = old stop, TP unchanged".
+To make a reversal easy to spot, it is styled **purple** 💜: the Telegram caption
+is prefixed/suffixed with 💜 (Telegram bot messages cannot carry font colours),
+and the chart carries a **purple banner** — `REVERSAL (previous SL hit)` —
+reading "REVERSAL — opposite side, same range".
+
+> Backtest (~1.2k signals, current SL 2.5 / trail 3.0 ATR): originals win **39%**
+> (exp +0.16R); reversals after a loss win **37%** (exp +0.12R); combined **38%**
+> (+0.14R). The reversal is a small positive-expectancy addition, not a
+> win-rate booster.
 
 ## Files
 
