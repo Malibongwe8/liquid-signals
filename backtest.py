@@ -61,6 +61,8 @@ def run_series(candles, params):
     lo = params.get("skip_buy_rsi_below")
     hi = params.get("skip_sell_rsi_above")
     rsi_n = params.get("rsi_period", 14)
+    trend_n = params.get("trend_sma")
+    cool_bars = int(params.get("cooldown_bars", 0) or 0)
     re_cfg = params.get("reentry") or {}
     re_on = bool(re_cfg.get("enabled", False))
     re_max = int(re_cfg.get("max", 1))
@@ -70,6 +72,7 @@ def run_series(candles, params):
     trades = []
     open_pos = []
     prev_regime = None
+    last_close_i = -10**9
 
     def close_trade(tr, i, exit_p):
         sign = 1 if tr["direction"] == "BUY" else -1
@@ -101,6 +104,7 @@ def run_series(candles, params):
                         exit_p = tr["tp"]
                 if exit_p is not None:
                     status = close_trade(tr, i, exit_p)
+                    last_close_i = i
                     if status == "loss" and re_on and tr["re_count"] < re_max:
                         risk = abs(tr["entry"] - tr["sl"])
                         target = abs(tr["tp"] - tr["entry"])
@@ -149,6 +153,15 @@ def run_series(candles, params):
                 continue
             if hi is not None and direction == "SELL" and r >= hi:
                 continue
+        if trend_n:
+            ts = sma(cl, trend_n)
+            if ts is not None:
+                if direction == "BUY" and closes[i] <= ts:
+                    continue
+                if direction == "SELL" and closes[i] >= ts:
+                    continue
+        if cool_bars and i - last_close_i < cool_bars:
+            continue
         if open_pos:
             continue  # one position per key
         entry = closes[i]

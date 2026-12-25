@@ -76,6 +76,16 @@ weekends group C still resolves to the crypto that actually trades
   win-rate 37.7% → 38.7%, expectancy **+0.07R → +0.10R** per trade, positive in
   both halves of the sample (train +0.11R / test +0.09R on the 1h set). Override
   per asset class, or set either key to `null` to switch that side off.
+* **Trend alignment filter** (new, 2026-12-25, `trend_sma: 200`): a faded
+  **BUY** is taken only while price is **above** the 200-bar SMA, a faded
+  **SELL** only while price is **below** it — fade the short-term swing *with*
+  the long-term trend (buy dips in an uptrend, sell rallies in a downtrend).
+  Skips the counter-trend fades that the fade setting was losing on.
+* **Cooldown** (new, 2026-12-25, `cooldown_bars: 50`): after a trade on an
+  instrument+timeframe closes, new signals on that key are skipped for the next
+  50 bars of its timeframe, so every signal starts from a fresh regime instead
+  of re-entering the move that just stopped out. `0` disables it (crypto uses
+  `0`: the trend filter alone tested better there).
 * **S/R override** (`strategy.default.direction_from_sr`, default `false`):
   when on, the direction is set by where price sits — nearer the **resistance**
   → **BUY**, nearer the **support** → **SELL**. It ships **off**: a ~1.1k-signal
@@ -89,19 +99,24 @@ weekends group C still resolves to the crypto that actually trades
 * **Exit** is chosen per asset class by `exit_at_tp`:
   * `exit_at_tp: true` (FX default since 2026-12-25) — the trade closes when
     price touches the **target** (a win) or the initial **SL** (a loss). No
-    trailing. On GBPUSD/USDCAD/GBPJPY (5m/15m/30m/1h, ~2.8k signals) this lifts
-    the win-rate from **39% to 58%** with expectancy still positive (+0.05R per
-    trade) and it held in both halves of the sample — the hit-rate the fade
-    setting is judged on.
+    trailing. The FX target was tightened from `tp_atr 2.0` to **1.25** in the
+    win-rate pass of 2026-12-25: with the trend + cooldown filters the FX
+    win-rate is **72.8%** (was 58.9% before the pass, 39% with the trail) at
+    **+0.092R** per trade, and it held in both halves of the sample.
   * `exit_at_tp: false` — **trailing stop** (chandelier): the stop starts at the
     initial SL and follows the best price reached since entry by
     `trail_atr × ATR`; `tp_atr` is only the reference level drawn on the chart.
     Kept for crypto (`strategy.spot`), where BTCUSD pays for letting winners
-    run (+0.14R/trade trailing vs +0.01R with a fixed target).
+    run (+0.17R/trade trailing with the trend filter vs +0.01R with a fixed
+    target). Its win-rate stays near 40% by design — the few winners are much
+    bigger than the losses.
 
-  Combined result for the 4-pair basket (`python backtest.py --split 2025-10-01`,
-  3.5k signals): win-rate **54.7%**, expectancy **+0.077R** per trade, total
-  +269R; train 57.5% / +0.096R, test 53.9% / +0.072R.
+  Combined result for the 4-pair basket after the win-rate pass
+  (`python backtest.py --split 2025-10-01`, 1,772 signals): win-rate **62.5%**
+  (FX only **72.8%**), expectancy **+0.116R** per trade, total +206R; train
+  65.3% / +0.116R, test 61.7% / +0.117R. Before the pass the same backtest on
+  3,483 signals gave 54.7% / +0.077R — the filters cut the number of signals
+  (2,973 → 1,220 FX) and lifted the hit-rate on the ones that stay.
 * A message is sent **only when the regime changes** for an instrument+timeframe
   (state dedup), so the channel is not spammed with the same bias every loop.
 * The chart highlights the strongest **resistance** (red) and **support**
