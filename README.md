@@ -99,10 +99,13 @@ weekends group C still resolves to the crypto that actually trades
 * **Exit** is chosen per asset class by `exit_at_tp`:
   * `exit_at_tp: true` (FX default since 2026-12-25) — the trade closes when
     price touches the **target** (a win) or the initial **SL** (a loss). No
-    trailing. The FX target was tightened from `tp_atr 2.0` to **1.25** in the
-    win-rate pass of 2026-12-25: with the trend + cooldown filters the FX
-    win-rate is **72.8%** (was 58.9% before the pass, 39% with the trail) at
-    **+0.092R** per trade, and it held in both halves of the sample.
+    trailing. The FX target was tightened from `tp_atr 2.0` to `1.25` in the
+    win-rate pass of 2026-12-25, and then to **0.5** the same day (creator's
+    choice for a higher hit rate): with the trend + cooldown filters the FX
+    win-rate is **86.9%** at **+0.042R** per trade, against 72.8% at +0.092R
+    with the 1.25 target — each 0.5-ATR win is only +0.20R against a −1R loss,
+    so a small win-rate gain costs about half the expectancy. Set `tp_atr`
+    back to 1.25 for the best expectancy.
   * `exit_at_tp: false` — **trailing stop** (chandelier): the stop starts at the
     initial SL and follows the best price reached since entry by
     `trail_atr × ATR`; `tp_atr` is only the reference level drawn on the chart.
@@ -111,12 +114,13 @@ weekends group C still resolves to the crypto that actually trades
     target). Its win-rate stays near 40% by design — the few winners are much
     bigger than the losses.
 
-  Combined result for the 4-pair basket after the win-rate pass
-  (`python backtest.py --split 2025-10-01`, 1,772 signals): win-rate **62.5%**
-  (FX only **72.8%**), expectancy **+0.116R** per trade, total +206R; train
-  65.3% / +0.116R, test 61.7% / +0.117R. Before the pass the same backtest on
-  3,483 signals gave 54.7% / +0.077R — the filters cut the number of signals
-  (2,973 → 1,220 FX) and lifted the hit-rate on the ones that stay.
+  Combined result for the 4-pair basket with the 0.5 ATR FX target
+  (`python backtest.py --split 2025-10-01`, 1,868 signals): win-rate **72.9%**
+  (FX only **86.9%**), expectancy **+0.080R** per trade, total +150R; train
+  79.1% / +0.106R, test 71.3% / +0.074R. With the 1.25 target the same backtest
+  gave 62.5% / +0.116R on 1,772 signals (FX 72.8% / +0.092R). The filters cut
+  the number of signals (2,973 → ~1,320 FX) and lifted the hit-rate on the ones
+  that stay.
 * A message is sent **only when the regime changes** for an instrument+timeframe
   (state dedup), so the channel is not spammed with the same bias every loop.
 * The chart highlights the strongest **resistance** (red) and **support**
