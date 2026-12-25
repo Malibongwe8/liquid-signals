@@ -677,7 +677,13 @@ def _scan(cfg, send=True):
     for item in items:
         name = item.get("name") or f"{item.get('base', '')}/{item.get('quote', '')}"
         params = params_for(cfg, item["asset_class"])
+        # Per-instrument timeframe cut: a watchlist item may list
+        # "exclude_timeframes" (e.g. ["30m"]) to skip timeframes that
+        # backtested negative for that pair.
+        skip_tfs = set(item.get("exclude_timeframes") or [])
         for tf in tfs:
+            if tf in skip_tfs:
+                continue
             key = f"{name} {tf}"
             try:
                 a = analyze(item, tf, params)

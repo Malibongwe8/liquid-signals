@@ -215,7 +215,11 @@ def main():
         # same per-asset-class override the live scanner uses (forex / spot / ...)
         params = params_for(cfg, item.get("asset_class", "forex"))
         params["reentry"] = reentry
+        # same per-instrument timeframe cut the live scanner uses
+        skip_tfs = set(item.get("exclude_timeframes") or [])
         for tf in tfs:
+            if tf in skip_tfs:
+                continue
             period = PERIOD_FOR_BACKTEST.get(tf, "60d")
             try:
                 candles, _ = feeds.yahoo_ohlc(sym, period, tf)

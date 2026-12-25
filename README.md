@@ -105,7 +105,12 @@ weekends group C still resolves to the crypto that actually trades
     win-rate is **86.9%** at **+0.042R** per trade, against 72.8% at +0.092R
     with the 1.25 target — each 0.5-ATR win is only +0.20R against a −1R loss,
     so a small win-rate gain costs about half the expectancy. Set `tp_atr`
-    back to 1.25 for the best expectancy.
+    back to 1.25 for the best expectancy. Watchlist items may also list
+    `exclude_timeframes` (e.g. `["30m"]`) to skip timeframes that backtested
+    negative for that pair: GBPUSD drops 5m and 30m, GBPJPY drops 30m (those
+    three were underwater at the 0.5 target), which lifts FX to **88.5%** at
+    **+0.062R** per trade; the 30m cuts rest on small samples (~60 days of
+    lower-timeframe data).
   * `exit_at_tp: false` — **trailing stop** (chandelier): the stop starts at the
     initial SL and follows the best price reached since entry by
     `trail_atr × ATR`; `tp_atr` is only the reference level drawn on the chart.
@@ -114,13 +119,16 @@ weekends group C still resolves to the crypto that actually trades
     target). Its win-rate stays near 40% by design — the few winners are much
     bigger than the losses.
 
-  Combined result for the 4-pair basket with the 0.5 ATR FX target
-  (`python backtest.py --split 2025-10-01`, 1,868 signals): win-rate **72.9%**
-  (FX only **86.9%**), expectancy **+0.080R** per trade, total +150R; train
-  79.1% / +0.106R, test 71.3% / +0.074R. With the 1.25 target the same backtest
-  gave 62.5% / +0.116R on 1,772 signals (FX 72.8% / +0.092R). The filters cut
-  the number of signals (2,973 → ~1,320 FX) and lifted the hit-rate on the ones
-  that stay.
+  Combined result for the 4-pair basket with the 0.5 ATR FX target and the
+  `exclude_timeframes` cut (`python backtest.py --split 2025-10-01`, 1,639
+  signals): win-rate **72.0%** (FX only **88.5%**, +0.062R), expectancy
+  **+0.098R** per trade, total +161R; train 79.1% / +0.106R, test 69.8% /
+  +0.096R. Before the cut the same backtest on 1,868 signals gave 72.9% /
+  +0.080R (FX 86.9% / +0.042R) — the basket win-rate dips a little because the
+  low-win BTC trailing trades are now a bigger share. With the 1.25 target the
+  backtest gave 62.5% / +0.116R on 1,772 signals (FX 72.8% / +0.092R). The
+  filters cut the number of signals (2,973 → ~1,090 FX) and lifted the
+  hit-rate on the ones that stay.
 * A message is sent **only when the regime changes** for an instrument+timeframe
   (state dedup), so the channel is not spammed with the same bias every loop.
 * The chart highlights the strongest **resistance** (red) and **support**
@@ -419,6 +427,9 @@ crypto), e.g.:
 ```
 
 Blocks are merged over `default`, so you only specify what differs.
+
+A watchlist item may carry `"exclude_timeframes": ["30m"]` to skip timeframes
+for that pair only (the scanner and `backtest.py` both honour it).
 
 ## Notes
 

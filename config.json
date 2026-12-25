@@ -1,6 +1,7 @@
 {
   "poll_seconds": 300,
   "timeframes": ["5m", "15m", "30m", "1h"],
+  "timeframes_comment": "A watchlist item may also list exclude_timeframes (e.g. [\"30m\"]) to skip timeframes that backtested negative for that pair: on 2026-12-25 with the 0.5 ATR target GBPUSD 5m (n=172, -0.051R) and 30m (n=27, -0.022R) and GBPJPY 30m (n=32, -0.071R) were underwater, so those are cut; the 30m cuts rest on small samples (~60 days of lower-timeframe data).",
 
   "schedule": {
     "comment": "On these UTC weekdays only items flagged \"weekend\": true are scanned (crypto). Items flagged \"weekend_only\": true are skipped the rest of the week.",
@@ -63,9 +64,9 @@
   },
 
   "watchlist": [
-    { "asset_class": "forex", "group": "majors", "base": "GBP", "quote": "USD" },
+    { "asset_class": "forex", "group": "majors", "base": "GBP", "quote": "USD", "exclude_timeframes": ["5m", "30m"] },
     { "asset_class": "forex", "group": "majors", "base": "USD", "quote": "CAD" },
-    { "asset_class": "forex", "group": "minors", "base": "GBP", "quote": "JPY" },
+    { "asset_class": "forex", "group": "minors", "base": "GBP", "quote": "JPY", "exclude_timeframes": ["30m"] },
 
     { "asset_class": "spot", "group": "crypto", "name": "BTCUSD", "symbol": "BTC-USD", "decimals": 2, "weekend": true }
   ]
