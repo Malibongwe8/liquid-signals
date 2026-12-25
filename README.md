@@ -44,7 +44,7 @@ You can restrict scanning to a **group** of instruments, defined in
 | `A`   | All pairs open     | every instrument (the default)                           |
 | `B`   | Majors currencies  | the 7 FX majors                                          |
 | `C`   | Metals + crypto    | XAUUSD, BTCUSD, ETHUSD, ETHBTC                           |
-| `D`   | Volatility indices | Volatility 25, 50, 75, 100                        |
+| `D`   | Volatility indices | Volatility 25, 50, 75, 100 (also in `telegram.default_pairs`) |
 
 The active group is set in `groups.active`, and can be switched live without
 restarting anything:
