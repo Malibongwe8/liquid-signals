@@ -54,10 +54,10 @@
       "skip_sell_rsi_above": 75
     },
     "spot": {
-      "comment": "Crypto (BTCUSD) trends for days once it moves, so it keeps the trailing stop and lets winners run - tested better than a fixed target on BTCUSD (trail +0.17R/trade with the trend filter vs fixed +0.01R). cooldown_bars 0: the trend filter alone tested better here than adding a cooldown.",
+      "comment": "Crypto (BTCUSD): creator chose NO trailing stop on 2026-12-25 - exit_at_tp true closes at the target, with symmetric 2.5xATR TP/SL (symmetric_levels true ignores tp_atr). Backtest on BTCUSD 5m/15m/30m/1h: 53.6% win at +0.072R/trade (trailing stop was 39.6% win at +0.170R/trade - higher hit rate, lower expectancy). Smaller fixed targets test negative on BTCUSD (0.5 ATR: 83% win, -0.003R); cooldown 50 slightly lowers expectancy here, so 0. cooldown_bars 0: the trend filter alone tested better here than adding a cooldown.",
       "tp_atr": 3.0,
       "symmetric_levels": true,
-      "exit_at_tp": false,
+      "exit_at_tp": true,
       "skip_buy_rsi_below": 30,
       "skip_sell_rsi_above": 70,
       "cooldown_bars": 0

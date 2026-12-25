@@ -116,10 +116,12 @@ weekends group C still resolves to the crypto that actually trades
   * `exit_at_tp: false` — **trailing stop** (chandelier): the stop starts at the
     initial SL and follows the best price reached since entry by
     `trail_atr × ATR`; `tp_atr` is only the reference level drawn on the chart.
-    Kept for crypto (`strategy.spot`), where BTCUSD pays for letting winners
-    run (+0.17R/trade trailing with the trend filter vs +0.01R with a fixed
-    target). Its win-rate stays near 40% by design — the few winners are much
-    bigger than the losses.
+    Earlier the crypto block used this (BTCUSD trailing +0.17R/trade at 39.6%
+    win); on 2026-12-25 the creator chose to drop the trailing stop for crypto
+    too, so `strategy.spot` now exits at the target (symmetric 2.5×ATR TP/SL):
+    BTCUSD backtest 53.6% win at +0.072R per trade — a higher hit rate, about
+    half the expectancy of the trail. Smaller fixed targets test negative on
+    BTCUSD (0.5 ATR: 83% win, −0.003R), so the 2.5 ATR symmetric target stays.
 
   Combined result for the 4-pair basket with the 0.5 ATR FX target and the
   `exclude_timeframes` cut (`python backtest.py --split 2025-10-01`, 1,639
@@ -143,8 +145,8 @@ weekends group C still resolves to the crypto that actually trades
 > exit moved expectancy from ≈ −0.01R to ≈ +0.24R per trade on that sample.
 > Re-checked 2026-12-25 on the current 4-pair basket: for the fade signals the
 > fixed target at `tp_atr = 2.0` with `sl_atr = 2.5` gives a far higher hit-rate
-> (58% vs 39%) at a smaller average win, so it is now the FX default while
-> crypto keeps the trail.
+> (58% vs 39%) at a smaller average win, so it is now the FX default; crypto also
+> moved to a target exit later that day (symmetric 2.5 ATR, see above).
 
 > **Win-rate tuning:** a following backtest (~1.3k signals) showed the *initial
 > stop* was still too tight and was the main source of losing trades. Widening
