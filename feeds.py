@@ -114,7 +114,7 @@ def forex_ohlc(base: str = "EUR", quote: str = "USD",
 # party dependency. Outbound traffic is tunnelled through HTTP(S)_PROXY when
 # one is configured (sandboxes), and dialled directly otherwise (CI runners).
 
-GRANULARITY = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
+GRANULARITY = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400}
 DERIV_HOST = "ws.derivws.com"
 DERIV_PATH = "/websockets/v3?app_id=1089"
 

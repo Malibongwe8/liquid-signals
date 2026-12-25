@@ -16,12 +16,13 @@
   },
 
   "groups": {
-    "comment": "Signal filters. 'active' is the group scanned by default; switch live with the Telegram /group command or CLI --group. A = everything open, B = FX majors, C = metals + crypto.",
+    "comment": "Signal filters. 'active' is the group scanned by default; switch live with the Telegram /group command or CLI --group. A = everything open, B = FX majors, C = metals + crypto, D = volatility indices.",
     "active": "A",
     "definitions": {
       "A": { "label": "All pairs open" },
       "B": { "label": "Majors currencies", "fx_group": "majors" },
-      "C": { "label": "Metals + crypto", "names": ["XAUUSD", "BTCUSD", "ETHUSD", "ETHBTC"] }
+      "C": { "label": "Metals + crypto", "names": ["XAUUSD", "BTCUSD", "ETHUSD", "ETHBTC"] },
+      "D": { "label": "Volatility indices", "names": ["Volatility 25", "Volatility 50", "Volatility 75", "Volatility 100"] }
     }
   },
 
@@ -67,6 +68,11 @@
     { "asset_class": "forex", "group": "majors", "base": "GBP", "quote": "USD", "exclude_timeframes": ["5m", "30m"] },
     { "asset_class": "forex", "group": "majors", "base": "USD", "quote": "CAD" },
     { "asset_class": "forex", "group": "minors", "base": "GBP", "quote": "JPY", "exclude_timeframes": ["30m"] },
+
+    { "asset_class": "synthetic", "group": "volatility", "name": "Volatility 100", "symbol": "R_100", "decimals": 2, "weekend": true },
+    { "asset_class": "synthetic", "group": "volatility", "name": "Volatility 75", "symbol": "R_75", "decimals": 2, "weekend": true },
+    { "asset_class": "synthetic", "group": "volatility", "name": "Volatility 50", "symbol": "R_50", "decimals": 2, "weekend": true },
+    { "asset_class": "synthetic", "group": "volatility", "name": "Volatility 25", "symbol": "R_25", "decimals": 2, "weekend": true },
 
     { "asset_class": "spot", "group": "crypto", "name": "BTCUSD", "symbol": "BTC-USD", "decimals": 2, "weekend": true }
   ]

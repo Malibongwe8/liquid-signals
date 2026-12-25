@@ -36,7 +36,7 @@ PERIOD_FOR_BACKTEST = {"5m": "60d", "15m": "60d", "30m": "60d",
 
 
 def fetch(item):
-    """Watchlist item -> Yahoo symbol."""
+    """Watchlist item -> feed symbol (Yahoo ticker, or the Deriv symbol for synthetics)."""
     if item["asset_class"] == "forex":
         return f"{item['base']}{item['quote']}=X"
     return item["symbol"]
@@ -222,7 +222,7 @@ def main():
                 continue
             period = PERIOD_FOR_BACKTEST.get(tf, "60d")
             try:
-                candles, _ = feeds.yahoo_ohlc(sym, period, tf)
+                candles, _ = feeds.candles_for(item.get("asset_class", "forex"), sym, tf, period)
             except Exception as exc:
                 print(f"  skip {name} {tf}: {exc}")
                 continue

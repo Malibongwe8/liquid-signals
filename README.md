@@ -19,7 +19,7 @@ edit that file, not the code, to change the markets or the strategy.
 | FX majors (7)  | EUR/USD, GBP/USD, USD/JPY, USD/CHF, USD/CAD, AUD/USD, NZD/USD | Yahoo Finance     | Mon–Fri     |
 | FX minors (15) | EUR/GBP, EUR/JPY, GBP/JPY, EUR/CHF, EUR/AUD, EUR/CAD, GBP/CHF, GBP/AUD, AUD/JPY, AUD/NZD, CAD/JPY, CHF/JPY, NZD/JPY, EUR/NZD, GBP/NZD | Yahoo Finance | Mon–Fri |
 | Cash indices   | US30 (`^DJI`), US100 (`^NDX`)                            | Yahoo Finance          | Mon–Fri     |
-| Volatility     | Volatility 10/25/50/100 (`R_10`/`R_25`/`R_50`/`R_100`)  | Deriv WebSocket API    | Mon–Fri     |
+| Volatility     | Volatility 25/50/75/100 (`R_25`/`R_50`/`R_75`/`R_100`)  | Deriv WebSocket API    | Always (24/7) |
 
 Each instrument is scanned on every timeframe in `timeframes`
 (**5m / 15m / 30m / 1h / 4h / 1d** by default, in `config.json`).
@@ -29,10 +29,10 @@ Each instrument is scanned on every timeframe in `timeframes`
 Because FX and stock indices are closed at the weekend, the engine scans a
 reduced universe on `schedule.weekend_days` (UTC `Sat`/`Sun`):
 
-* items flagged `"weekend": true` (BTCUSD, ETHUSD, ETHBTC) are **always** scanned;
+* items flagged `"weekend": true` (BTCUSD, ETHUSD, ETHBTC, Volatility 25/50/75/100) are **always** scanned;
 * items flagged `"weekend_only": true` (ETHUSD, ETHBTC) are **skipped** Mon–Fri and
   only appear at the weekend;
-* everything else (FX, indices, volatility) is skipped at the weekend.
+* everything else (FX, indices) is skipped at the weekend.
 
 ### Groups (signal filter)
 
@@ -44,12 +44,13 @@ You can restrict scanning to a **group** of instruments, defined in
 | `A`   | All pairs open     | every instrument (the default)                           |
 | `B`   | Majors currencies  | the 7 FX majors                                          |
 | `C`   | Metals + crypto    | XAUUSD, BTCUSD, ETHUSD, ETHBTC                           |
+| `D`   | Volatility indices | Volatility 25, 50, 75, 100                        |
 
 The active group is set in `groups.active`, and can be switched live without
 restarting anything:
 
-* **Telegram** — `/group` shows the list and the active group; `/group a|b|c`
-  switches it (operator only).
+* **Telegram** — `/group` shows the list and the active group; `/group a|b|c|d`
+  switches it (operator only); groups are the keys under `groups.definitions` (A/B/C/D).
 * **CLI** — `python forex_signal.py --groups` lists them;
   `python forex_signal.py --group c` switches (and pushes it to the live loop).
 
@@ -60,7 +61,8 @@ weekends group C still resolves to the crypto that actually trades
 `weekend_only` members on weekdays, i.e. `/group c` gives all four members.
 
 > Group A keeps the smart default: FX/indices/volatility + BTCUSD on weekdays,
-> crypto only at the weekend. Groups B and C scan exactly what they list.
+> crypto and the Deriv volatility indices at the weekend. Groups B, C and D
+> scan exactly what they list.
 
 ## Strategy
 
