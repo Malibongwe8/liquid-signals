@@ -65,6 +65,17 @@ weekends group C still resolves to the crypto that actually trades
 ## Strategy
 
 * **Direction** starts from the SMA *regime*: `fast > slow` → **BUY**, `fast < slow` → **SELL**.
+  With `invert: true` (the default) every signal is **faded** — the engine sends
+  the opposite side of the regime (purple 💜 style), because backtests showed the
+  mean-reversion side has positive expectancy while the trend side is ~0.
+* **RSI exhaustion filter** (new, 2026-12-25): a faded **BUY** is skipped while
+  RSI(14) ≤ `skip_buy_rsi_below` (30) and a faded **SELL** while RSI(14) ≥
+  `skip_sell_rsi_above` (70) — i.e. the bot no longer fades a move that is already
+  spent. Skipped crossovers are still recorded in the state so they don't re-fire.
+  Backtested on GBPUSD/USDCAD/GBPJPY/BTCUSD (5m/15m/30m/1h, ~2.6k signals):
+  win-rate 37.7% → 38.7%, expectancy **+0.07R → +0.10R** per trade, positive in
+  both halves of the sample (train +0.11R / test +0.09R on the 1h set). Override
+  per asset class, or set either key to `null` to switch that side off.
 * **S/R override** (`strategy.default.direction_from_sr`, default `false`):
   when on, the direction is set by where price sits — nearer the **resistance**
   → **BUY**, nearer the **support** → **SELL**. It ships **off**: a ~1.1k-signal
@@ -99,7 +110,12 @@ weekends group C still resolves to the crypto that actually trades
 > trade-off is a slightly lower average R per win; set `sl_atr` back toward
 > `1.5` if you prefer fewer, larger wins.
 
-## Loss reversal (reversal trade)
+## Loss reversal (reversal trade) — currently OFF
+
+> Disabled in `config.json` (`"enabled": false`) on 2026-12-25: with the fade
+> strategy the reversal goes the same way as the trend that just stopped the
+> fade out, and backtests showed it *lowers* expectancy (+0.05R vs +0.10R per
+> trade) and win rate. The code is kept — set `"enabled": true` to experiment.
 
 When a paper trade closes as a **loss** (its SL/trailing stop was hit), the
 engine fires the **opposite** signal once — a stop-and-reverse:
@@ -138,6 +154,7 @@ reading "REVERSAL — opposite side, same range".
 | `config.json`           | Watchlist, timeframes, strategy parameters, poll interval    |
 | `forex_signal.py`       | Engine: analyse → render chart → send → open paper trade     |
 | `feeds.py`              | Market-data layer (Yahoo OHLC, Binance, Deriv WebSocket)     |
+| `backtest.py`           | Offline replay of the scanner on Yahoo history (win-rate / expectancy) |
 | `telegram.py`           | Telegram Bot API client (sendMessage / sendPhoto)            |
 | `tradebook.py`          | Paper-trade ledger, settlement, win-rate, daily report       |
 | `secrets.json`          | **git-ignored** local credentials (token + chat id)          |
@@ -336,6 +353,21 @@ Append an entry to `watchlist` in `config.json`:
 Deriv WebSocket API and carries the Deriv `symbol` (e.g. `R_10`). Add
 `"weekend": true` to keep an instrument in the weekend (crypto) universe, and
 `"weekend_only": true` to show it *only* at the weekend.
+
+## Backtesting
+
+`backtest.py` replays the scanner bar-by-bar on Yahoo Finance history with the
+live `config.json` (SMA regime → fade → RSI filter → ATR levels → trailing stop):
+
+```bash
+python backtest.py                                   # watchlist pairs x config timeframes
+python backtest.py --timeframes 1h --split 2025-10-01   # 2y of 1h data, train/test split
+python backtest.py --pairs GBPUSD,BTCUSD --timeframes 5m,1h
+```
+
+It prints trades, win-rate and expectancy in R per pair+timeframe and in total.
+Yahoo serves 5m/15m/30m for only ~60 days, so those results are a small sample —
+read differences of a few hundredths of R as noise; the 1h series covers ~2 years.
 
 ## Tuning the strategy
 

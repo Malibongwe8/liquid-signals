@@ -8,8 +8,8 @@
   },
 
   "reentry": {
-    "comment": "After a trade is stopped out, the engine REVERSES: it issues the OPPOSITE signal, entered where the loss closed, keeping the same range (stop and target sit the same distance away as the lost trade, mirrored). sl_mult scales that stop distance (1.0 = same range). max = reversals per position (1 = once).",
-    "enabled": true,
+    "comment": "After a trade is stopped out, the engine REVERSES: it issues the OPPOSITE signal, entered where the loss closed, keeping the same range (stop and target sit the same distance away as the lost trade, mirrored). sl_mult scales that stop distance (1.0 = same range). max = reversals per position (1 = once). DISABLED since 2026-12-25: a backtest of the fade strategy (GBPUSD/USDCAD/GBPJPY/BTCUSD, 5m/15m/30m/1h) showed the reversal trades LOWER expectancy (+0.05R vs +0.10R per trade with the RSI filter on) and win rate - the reversal goes the same way as the trend that just stopped the fade out. Set enabled true to experiment.",
+    "enabled": false,
     "sl_mult": 1.0,
     "max": 1
   },
@@ -33,7 +33,7 @@
   },
 
   "strategy": {
-    "comment": "Direction = SMA regime (fast>slow => BUY). Levels are ATR-scaled: entry=close, initial SL=entry -/+ sl_atr*ATR. Exit is a TRAILING stop: the stop follows the best price since entry by trail_atr*ATR (chandelier). tp_atr is only the reference target drawn on the chart - the trade is NOT closed there; it runs until the trail is hit. sl_atr=2.5 was chosen from a win-rate backtest (~1.3k signals): widening the stop from 1.5 to 2.5 ATR lifts the win-rate from 30% to 36% while keeping expectancy positive on every class. direction_from_sr overrides the SMA direction using price location (nearer the resistance => BUY, nearer the support => SELL); it is currently FALSE because a ~1.1k-signal backtest showed the rule LOWERS performance (win-rate 35% vs 37%, expectancy +0.02R vs +0.11R) - set true to experiment. invert=true flips EVERY signal to its opposite (Buy->Sell, Sell->Buy) and symmetric_levels=true makes TP and SL the same distance from entry; inverted signals are pushed with the purple \ud83d\udc9c style. Override per asset_class by adding a key with the same name (e.g. \"synthetic\").",
+    "comment": "Direction = SMA regime (fast>slow => BUY). Levels are ATR-scaled: entry=close, initial SL=entry -/+ sl_atr*ATR. Exit is a TRAILING stop: the stop follows the best price since entry by trail_atr*ATR (chandelier). tp_atr is only the reference target drawn on the chart - the trade is NOT closed there; it runs until the trail is hit. sl_atr=2.5 was chosen from a win-rate backtest (~1.3k signals): widening the stop from 1.5 to 2.5 ATR lifts the win-rate from 30% to 36% while keeping expectancy positive on every class. direction_from_sr overrides the SMA direction using price location (nearer the resistance => BUY, nearer the support => SELL); it is currently FALSE because a ~1.1k-signal backtest showed the rule LOWERS performance (win-rate 35% vs 37%, expectancy +0.02R vs +0.11R) - set true to experiment. invert=true flips EVERY signal to its opposite (Buy->Sell, Sell->Buy) and symmetric_levels=true makes TP and SL the same distance from entry; inverted signals are pushed with the purple \ud83d\udc9c style. RSI exhaustion filter: a BUY is skipped while RSI14 <= skip_buy_rsi_below and a SELL while RSI14 >= skip_sell_rsi_above (null disables a side) - backtested over ~2.6k signals it lifts expectancy from +0.07R to +0.10R per trade and holds in both halves of the sample. Override per asset_class by adding a key with the same name (e.g. \"synthetic\").",
     "default": {
       "fast": 10,
       "slow": 30,
@@ -43,7 +43,10 @@
       "trail_atr": 3.0,
       "direction_from_sr": false,
       "invert": true,
-      "symmetric_levels": true
+      "symmetric_levels": true,
+      "rsi_period": 14,
+      "skip_buy_rsi_below": 30,
+      "skip_sell_rsi_above": 70
     }
   },
 
