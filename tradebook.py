@@ -69,6 +69,7 @@ def open_trade(db, key, item, tf, symbol, period, sig, a, now,
         "trail_atr": trail_atr,
         "trail_dist": trail_dist,
         "trail_sl": sig["sl"],
+        "exit_at_tp": bool(sig.get("exit_at_tp", False)),
         "best": sig["entry"],
         "unit": a["unit"],
         "unit_name": a["unit_name"],
@@ -88,13 +89,18 @@ def open_trade(db, key, item, tf, symbol, period, sig, a, now,
 
 
 def settle(db):
-    """Close any open trade whose trailing stop was touched.
+    """Close any open trade whose stop or target was touched.
 
-    Exits are managed with a chandelier trailing stop: the stop starts at the
-    initial SL and follows the best price reached since entry by ``trail_dist``
-    (``trail_atr`` x ATR). There is no fixed take-profit, so winners are allowed
-    to run with the trend - the fixed ``tp`` is only a chart reference. When one
-    candle spans the stop the stop is assumed to hit first (conservative).
+    Two exit modes, chosen per signal by ``exit_at_tp``:
+
+    * trailing stop (default): the stop starts at the initial SL and follows the
+      best price reached since entry by ``trail_dist`` (``trail_atr`` x ATR);
+      the fixed ``tp`` is only a chart reference.
+    * take-profit (``exit_at_tp`` true): the trade closes when price touches
+      ``tp`` (a win) or the initial stop (a loss).
+
+    When one candle spans both the stop and the target the stop is assumed to
+    hit first (conservative).
     """
     closed = []
     for t in db["trades"]:
@@ -108,6 +114,7 @@ def settle(db):
         dist = t.get("trail_dist") or 2.0 * abs(t["entry"] - t["sl"])
         trail = t.get("trail_sl", t["sl"])
         best = t.get("best", t["entry"])
+        at_tp = t.get("exit_at_tp", False)
         if t["direction"] == "BUY":
             for c in candles:
                 if c["t"] <= t["opened_at"]:
@@ -116,8 +123,13 @@ def settle(db):
                     _close(db, t, trail, "win" if trail >= t["entry"] else "loss")
                     closed.append(t)
                     break
-                best = max(best, c["h"])
-                trail = max(trail, best - dist)
+                if at_tp and c["h"] >= t["tp"]:
+                    _close(db, t, t["tp"], "win")
+                    closed.append(t)
+                    break
+                if not at_tp:
+                    best = max(best, c["h"])
+                    trail = max(trail, best - dist)
         else:  # SELL
             for c in candles:
                 if c["t"] <= t["opened_at"]:
@@ -126,8 +138,13 @@ def settle(db):
                     _close(db, t, trail, "win" if trail <= t["entry"] else "loss")
                     closed.append(t)
                     break
-                best = min(best, c["l"])
-                trail = min(trail, best + dist)
+                if at_tp and c["l"] <= t["tp"]:
+                    _close(db, t, t["tp"], "win")
+                    closed.append(t)
+                    break
+                if not at_tp:
+                    best = min(best, c["l"])
+                    trail = min(trail, best + dist)
         t["trail_sl"], t["best"] = trail, best
     return closed
 
@@ -161,7 +178,8 @@ def result_message(t):
         f"CLOSED  {t['key']}  {t['direction']}\n"
         f"Result: {t['status'].upper()}  {fmt_units(t['result_units'], d)} {un}  "
         f"({t['r']:+.2f}R)\n"
-        f"Entry {t['entry']:.{d}f}  ->  Exit {t['exit']:.{d}f} (trail)\n"
+        f"Entry {t['entry']:.{d}f}  ->  Exit {t['exit']:.{d}f} "
+        f"({'target' if t.get('exit_at_tp') else 'trail'})\n"
         f"Target {t['tp']:.{d}f}  /  SL {t['sl']:.{d}f}"
     )
 

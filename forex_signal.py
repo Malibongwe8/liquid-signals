@@ -14,7 +14,9 @@ nearer the strongest resistance -> BUY, nearer the strongest support -> SELL.
 Levels are ATR-scaled:
     entry = latest close
     SL    = entry -/+ sl_atr * ATR
-    TP    = entry +/- tp_atr * ATR   (reference only; exit is a trailing stop)
+    TP    = entry +/- tp_atr * ATR   (exit at this target when exit_at_tp is on,
+                                      otherwise a chart reference and the exit
+                                      is a trailing stop)
 where ATR is the true range over ``atr_period`` candles.
 
 A message is sent only when an instrument+timeframe regime *changes*, so the
@@ -393,7 +395,8 @@ def build_signal(a, params):
     rr = abs(tp - entry) / risk if risk else 0.0
     return {"direction": direction, "entry": entry, "tp": tp, "sl": sl, "rr": rr,
             "trail_atr": params.get("trail_atr", 3.0), "sr_near": sr_near,
-            "inverted": inverted}
+            "inverted": inverted,
+            "exit_at_tp": bool(params.get("exit_at_tp", False))}
 
 
 def render_chart(a, s, path, reentry=False, inverted=False):
@@ -426,7 +429,7 @@ def render_chart(a, s, path, reentry=False, inverted=False):
     ax.axhline(s["entry"], color="#555555", ls="--", lw=1.1,
                label=f"entry {s['entry']:.{d}f}")
     ax.axhline(s["tp"], color="#1a9850", ls="--", lw=1.3,
-               label=f"target {s['tp']:.{d}f} (trail)")
+               label=f"target {s['tp']:.{d}f} ({'tp' if s.get('exit_at_tp') else 'trail'})")
     ax.axhline(s["sl"], color="#d73027", lw=1.5, label=f"SL {s['sl']:.{d}f}")
 
     step = max(1, n // 8)
@@ -466,6 +469,14 @@ def render_chart(a, s, path, reentry=False, inverted=False):
     plt.close(fig)
 
 
+def _exit_line(s, params):
+    """Caption exit line: take-profit at the target, or the trailing stop."""
+    if s.get("exit_at_tp"):
+        return "Exit:  take-profit at target (closes when target is touched)"
+    trail = params.get("trail_atr", 3.0)
+    return f"Exit:  trailing stop ({trail:g}xATR behind price)"
+
+
 def caption_for(a, s, params, now):
     d, unit, un = a["decimals"], a["unit"], a["unit_name"]
     tp_u = abs(s["tp"] - s["entry"]) / unit
@@ -483,7 +494,7 @@ def caption_for(a, s, params, now):
         f"Entry: {s['entry']:.{d}f}\n"
         f"SL:    {s['sl']:.{d}f}  (-{tradebook.fmt_units(sl_u, d)} {un})\n"
         f"Target:{s['tp']:.{d}f}  (+{tradebook.fmt_units(tp_u, d)} {un})\n"
-        f"Exit:  trailing stop ({trail:g}xATR behind price)\n"
+        f"{_exit_line(s, params)}\n"
         f"{basis}\n"
         f"Time:  {now}"
     )
@@ -505,8 +516,8 @@ def _inverted_caption(a, s, params, now):
         f"{a['label']}  {s['direction']}\n"
         f"Entry: {s['entry']:.{d}f}\n"
         f"SL:    {s['sl']:.{d}f}  (-{tradebook.fmt_units(sl_u, d)} {un})\n"
-        f"Target:{s['tp']:.{d}f}  (+{tradebook.fmt_units(tp_u, d)} {un})   (same range)\n"
-        f"Exit:  trailing stop ({trail:g}xATR behind price)\n"
+        f"Target:{s['tp']:.{d}f}  (+{tradebook.fmt_units(tp_u, d)} {un}){'   (same range)' if not s.get('exit_at_tp') else ''}\n"
+        f"{_exit_line(s, params)}\n"
         f"Inverse of trend {a['regime']} "
         f"(SMA{params['fast']}/{params['slow']}), ATR{params['atr_period']} {a['atr']:.{d}f}\n"
         f"Time:  {now}  \U0001f49c"

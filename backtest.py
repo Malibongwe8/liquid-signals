@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 
 import feeds
-from forex_signal import atr, rsi, sma
+from forex_signal import atr, params_for, rsi, sma
 
 ROOT = Path(__file__).resolve().parent
 
@@ -57,6 +57,7 @@ def run_series(candles, params):
     trail_atr = params.get("trail_atr", 3.0)
     invert = bool(params.get("invert", False))
     sym_levels = bool(params.get("symmetric_levels", False))
+    at_tp = bool(params.get("exit_at_tp", False))
     lo = params.get("skip_buy_rsi_below")
     hi = params.get("skip_sell_rsi_above")
     rsi_n = params.get("rsi_period", 14)
@@ -91,8 +92,13 @@ def run_series(candles, params):
                 if tr["direction"] == "BUY":
                     if c["l"] <= trail:
                         exit_p = trail
-                elif c["h"] >= trail:
-                    exit_p = trail
+                    elif at_tp and c["h"] >= tr["tp"]:
+                        exit_p = tr["tp"]
+                else:
+                    if c["h"] >= trail:
+                        exit_p = trail
+                    elif at_tp and c["l"] <= tr["tp"]:
+                        exit_p = tr["tp"]
                 if exit_p is not None:
                     status = close_trade(tr, i, exit_p)
                     if status == "loss" and re_on and tr["re_count"] < re_max:
@@ -107,13 +113,14 @@ def run_series(candles, params):
                                               trail=sl2, best=e2, trail_dist=dist,
                                               re_count=tr["re_count"] + 1, opened_i=i))
                 else:
-                    if tr["direction"] == "BUY":
-                        best = max(best, c["h"])
-                        trail = max(trail, best - dist)
-                    else:
-                        best = min(best, c["l"])
-                        trail = min(trail, best + dist)
-                    tr["best"], tr["trail"] = best, trail
+                    if not at_tp:
+                        if tr["direction"] == "BUY":
+                            best = max(best, c["h"])
+                            trail = max(trail, best - dist)
+                        else:
+                            best = min(best, c["l"])
+                            trail = min(trail, best + dist)
+                        tr["best"], tr["trail"] = best, trail
                     still.append(tr)
             open_pos = still
 
@@ -178,8 +185,7 @@ def main():
     args = ap.parse_args()
 
     cfg = json.loads(Path(args.config).read_text())
-    params = dict(cfg["strategy"]["default"])
-    params["reentry"] = cfg.get("reentry", {})
+    reentry = cfg.get("reentry", {})
 
     watch = cfg.get("watchlist", [])
     if args.pairs:
@@ -193,6 +199,9 @@ def main():
     for item in watch:
         name = item.get("name") or f"{item.get('base','')}{item.get('quote','')}"
         sym = fetch(item)
+        # same per-asset-class override the live scanner uses (forex / spot / ...)
+        params = params_for(cfg, item.get("asset_class", "forex"))
+        params["reentry"] = reentry
         for tf in tfs:
             period = PERIOD_FOR_BACKTEST.get(tf, "60d")
             try:

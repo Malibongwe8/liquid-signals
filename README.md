@@ -86,21 +86,36 @@ weekends group C still resolves to the crypto that actually trades
   * `entry = latest close`
   * initial `SL = entry − sl_atr × ATR` (BUY) / `entry + sl_atr × ATR` (SELL)
   * `target = entry + tp_atr × ATR` (BUY) / `entry − tp_atr × ATR` (SELL)
-* **Exit is a trailing stop** (chandelier): the stop starts at the initial SL and
-  follows the best price reached since entry by `trail_atr × ATR`. There is **no
-  fixed take-profit** — winners are allowed to run with the trend. The `target`
-  drawn on the chart is only a reference level, not an exit.
+* **Exit** is chosen per asset class by `exit_at_tp`:
+  * `exit_at_tp: true` (FX default since 2026-12-25) — the trade closes when
+    price touches the **target** (a win) or the initial **SL** (a loss). No
+    trailing. On GBPUSD/USDCAD/GBPJPY (5m/15m/30m/1h, ~2.8k signals) this lifts
+    the win-rate from **39% to 58%** with expectancy still positive (+0.05R per
+    trade) and it held in both halves of the sample — the hit-rate the fade
+    setting is judged on.
+  * `exit_at_tp: false` — **trailing stop** (chandelier): the stop starts at the
+    initial SL and follows the best price reached since entry by
+    `trail_atr × ATR`; `tp_atr` is only the reference level drawn on the chart.
+    Kept for crypto (`strategy.spot`), where BTCUSD pays for letting winners
+    run (+0.14R/trade trailing vs +0.01R with a fixed target).
+
+  Combined result for the 4-pair basket (`python backtest.py --split 2025-10-01`,
+  3.5k signals): win-rate **54.7%**, expectancy **+0.077R** per trade, total
+  +269R; train 57.5% / +0.096R, test 53.9% / +0.072R.
 * A message is sent **only when the regime changes** for an instrument+timeframe
   (state dedup), so the channel is not spammed with the same bias every loop.
 * The chart highlights the strongest **resistance** (red) and **support**
   (green): horizontal pivot clusters above/below price, drawn as a shaded zone
   plus a line labelled with how many times the level was tested (`3x` = strong).
 
-> Why: a fixed take-profit capped the winners while the tight ATR stop was taken
-> out by noise, so the book ran below the break-even win-rate. Backtested over
-> ~1,600 signals (9 instruments × 4 timeframes), the trailing exit moves
-> expectancy from ≈ −0.01R to ≈ +0.24R per trade and is positive on every
-> instrument class.
+> Why (2026-12-03): a fixed take-profit capped the winners while the tight ATR
+> stop was taken out by noise, so the book ran below the break-even win-rate.
+> Backtested over ~1,600 signals (9 instruments × 4 timeframes), the trailing
+> exit moved expectancy from ≈ −0.01R to ≈ +0.24R per trade on that sample.
+> Re-checked 2026-12-25 on the current 4-pair basket: for the fade signals the
+> fixed target at `tp_atr = 2.0` with `sl_atr = 2.5` gives a far higher hit-rate
+> (58% vs 39%) at a smaller average win, so it is now the FX default while
+> crypto keeps the trail.
 
 > **Win-rate tuning:** a following backtest (~1.3k signals) showed the *initial
 > stop* was still too tight and was the main source of losing trades. Widening
@@ -357,7 +372,8 @@ Deriv WebSocket API and carries the Deriv `symbol` (e.g. `R_10`). Add
 ## Backtesting
 
 `backtest.py` replays the scanner bar-by-bar on Yahoo Finance history with the
-live `config.json` (SMA regime → fade → RSI filter → ATR levels → trailing stop):
+live `config.json` (SMA regime → fade → RSI filter → ATR levels → exit by target
+or trailing stop), applying each asset class's own block (`forex` / `spot`):
 
 ```bash
 python backtest.py                                   # watchlist pairs x config timeframes
@@ -372,8 +388,9 @@ read differences of a few hundredths of R as noise; the 1h series covers ~2 year
 ## Tuning the strategy
 
 Edit `strategy.default` in `config.json` (`fast`, `slow`, `atr_period`,
-`sl_atr`, `tp_atr`, `trail_atr`). To give one asset class its own values, add a
-block with the same name, e.g.:
+`sl_atr`, `tp_atr`, `trail_atr`, `exit_at_tp`). To give one asset class its own
+values, add a block with the same name (`spot` already overrides the exit for
+crypto), e.g.:
 
 ```json
 "strategy": {
